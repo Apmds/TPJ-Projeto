@@ -1,4 +1,38 @@
 import pygame
+from common.fsm import FSM, State, Transition
+
+
+class ButtonState(State):
+    def get_color(self, base_color: pygame.Color) -> pygame.Color:
+        return pygame.Color(base_color)
+
+
+class NormalState(ButtonState):
+    def __init__(self) -> None:
+        super().__init__("Normal")
+
+
+class HoverState(ButtonState):
+    def __init__(self) -> None:
+        super().__init__("Hover")
+
+    def get_color(self, base_color: pygame.Color) -> pygame.Color:
+        color = pygame.Color(base_color)
+        hsla = color.hsla
+        color.hsla = (hsla[0], hsla[1], hsla[2] * 0.8, hsla[3])
+        return color
+
+
+class HeldDownState(ButtonState):
+    def __init__(self) -> None:
+        super().__init__("HeldDown")
+
+    def get_color(self, base_color: pygame.Color) -> pygame.Color:
+        color = pygame.Color(base_color)
+        hsla = color.hsla
+        color.hsla = (hsla[0], hsla[1], hsla[2] * 0.6, hsla[3])
+        return color
+
 
 class Button:
     def __init__(self, color: pygame.Color, text: str, position: pygame.Vector2, size: pygame.Vector2):
@@ -8,28 +42,59 @@ class Button:
 
         self.font = pygame.font.Font(size=30)
 
-        self.hover = False
-        self.held_down = False
+        # FSM setup
+        self.normal_state = NormalState()
+        self.hover_state = HoverState()
+        self.held_down_state = HeldDownState()
 
+        states = [self.normal_state, self.hover_state, self.held_down_state, State("End")]
+        transitions = {
+            "mouse_enter": Transition(self.normal_state, self.hover_state),
+            "mouse_down_enter": Transition(self.normal_state, self.held_down_state),
+            "mouse_leave": Transition(self.hover_state, self.normal_state),
+            "mouse_down": Transition(self.hover_state, self.held_down_state),
+            "mouse_up": Transition(self.held_down_state, self.hover_state),
+            "mouse_leave_held": Transition(self.held_down_state, self.normal_state),
+        }
+        self.fsm = FSM(states, transitions)
+
+    @property
+    def hover(self) -> bool:
+        return self.fsm.current in (self.hover_state, self.held_down_state)
+
+    @property
+    def held_down(self) -> bool:
+        return self.fsm.current == self.held_down_state
 
     def draw(self, display: pygame.Surface):
-        background_color = pygame.Color(self.color)
-        if self.held_down:
-            hsla = background_color.hsla
-            background_color.hsla = (hsla[0], hsla[1], hsla[2] * 0.6, hsla[3])
-        elif self.hover:
-            hsla = background_color.hsla
-            background_color.hsla = (hsla[0], hsla[1], hsla[2] * 0.8, hsla[3])
+        if isinstance(self.fsm.current, ButtonState):
+            background_color = self.fsm.current.get_color(self.color)
+        else:
+            background_color = pygame.Color(self.color)
+
         pygame.draw.rect(display, background_color, self.rect)
-        
 
         text_surf = self.font.render(self.text, antialias=True, color=pygame.color.Color(255, 255, 255))
         display.blit(text_surf, self.rect)
-    
+
     def update(self):
         mouse_pos = pygame.mouse.get_pos()
+        is_hover = self.rect.collidepoint(mouse_pos[0], mouse_pos[1])
+        is_pressed = pygame.mouse.get_pressed()[0]
 
-        self.hover = self.rect.collidepoint(mouse_pos[0], mouse_pos[1])
+        event = None
+        if self.fsm.current == self.normal_state:
+            if is_hover:
+                event = "mouse_down_enter" if is_pressed else "mouse_enter"
+        elif self.fsm.current == self.hover_state:
+            if not is_hover:
+                event = "mouse_leave"
+            elif is_pressed:
+                event = "mouse_down"
+        elif self.fsm.current == self.held_down_state:
+            if not is_hover:
+                event = "mouse_leave_held"
+            elif not is_pressed:
+                event = "mouse_up"
 
-        self.held_down = self.hover and pygame.mouse.get_pressed()[0]
-
+        self.fsm.update(event, self)
