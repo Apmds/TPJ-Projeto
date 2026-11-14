@@ -1,10 +1,11 @@
-from game import Game
 import pygame
 import socket
 
+from game import Game
+
 def main():
-    HOST = '127.0.0.1'        # The remote host
-    PORT = 50007              # The same port as used by the server
+    HOST = '127.0.0.1'
+    PORT = 50007
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.connect((HOST, PORT))
         s.sendall(b'Hello, world')

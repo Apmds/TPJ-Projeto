@@ -1,22 +1,22 @@
 from menus.main_menu import MainMenu
 import pygame
+from client.event_manager import Event, EventManager, EventType
 
 class Game:
     def __init__(self):
         self.screen = pygame.display.set_mode((1280, 720))
         self.clock = pygame.time.Clock()
         self.running = False
+        self.event_manager = EventManager.get_instance()
+        self.event_manager.register_handler(EventType.QUIT, self.handle_quit)
+        self.event_manager.register_handler(EventType.BUTTON_CLICK, self.handle_button_click)
 
         self.current_menu = MainMenu()
 
     def run(self):
         self.running = True
         while self.running:
-            # poll for events
-            # pygame.QUIT event means the user clicked X to close your window
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    self.running = False
+            self.event_manager.handle_events()
 
             self.update()
 
@@ -33,4 +33,12 @@ class Game:
 
     def draw(self):
         self.current_menu.draw(self.screen)
+
+    def handle_quit(self, event: Event) -> None:
+        self.running = False
+
+    def handle_button_click(self, event: Event) -> None:
+        button = event.get("button")
+        if button is not None and button.text == "Quit":
+            self.running = False
 

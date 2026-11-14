@@ -1,5 +1,6 @@
 import pygame
 from common.fsm import FSM, State, Transition
+from client.event_manager import Event, EventManager, EventType
 
 
 class ButtonState(State):
@@ -41,6 +42,7 @@ class Button:
         self.rect = pygame.Rect(position.x, position.y, size.x, size.y)
 
         self.font = pygame.font.Font(size=30)
+        self.event_manager = EventManager.get_instance()
 
         # FSM setup
         self.normal_state = NormalState()
@@ -95,6 +97,7 @@ class Button:
             if not is_hover:
                 event = "mouse_leave_held"
             elif not is_pressed:
+                self.event_manager.post(Event(EventType.BUTTON_CLICK, {"button": self}))
                 event = "mouse_up"
 
         self.fsm.update(event, self)
