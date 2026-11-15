@@ -10,9 +10,14 @@ class MessageType(IntEnum):
     PLAYER_STATE_UPDATE = 3
 
 
+class RegisterResponseCode(IntEnum):
+    OK = 0
+    DUPLICATE_USERNAME = 1
+
+
 DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<H16s"),
-    MessageType.REGISTER_RESPONSE: Struct("<H"),
+    MessageType.REGISTER_RESPONSE: Struct("<HB"),
 }
 
 
@@ -60,12 +65,15 @@ class RegisterMessage(Message):
 class RegisterResponse(Message):
     """Answer to RegisterMessage."""
 
-    def __init__(self, request_id):
+    def __init__(self, request_id, response_code):
             data_struct = DATA_STRUCTS[MessageType.REGISTER_RESPONSE]
-            data = HEADER_STRUCT.pack(MessageType.REGISTER_RESPONSE) + data_struct.pack(request_id)
+            data = HEADER_STRUCT.pack(MessageType.REGISTER_RESPONSE) + data_struct.pack(
+                request_id, response_code
+            )
             super().__init__(data, data_struct)
 
             self.request_id = request_id
+            self.response_code = response_code
 
 class PlayerRoleAssignMessage(Message):
     """Message sent by the server to assign a role (hider or seeker) to a player."""
@@ -85,8 +93,8 @@ class Protocol:
         return RegisterMessage(name, request_id)
 
     @staticmethod
-    def register_response(request_id: int) -> RegisterResponse:
-        return RegisterResponse(request_id)
+    def register_response(request_id: int, response_code: int) -> RegisterResponse:
+        return RegisterResponse(request_id, response_code)
 
     @staticmethod
     def send_message(connection, message: Message) -> None:

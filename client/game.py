@@ -11,6 +11,9 @@ class Game:
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.QUIT, self.handle_quit)
         self.event_manager.register_handler(EventType.BUTTON_CLICK, self.handle_button_click)
+        self.event_manager.register_handler(
+            EventType.CONNECTION_FAILED, self.handle_connection_failed
+        )
 
         self.current_menu = MainMenu()
 
@@ -39,6 +42,11 @@ class Game:
     def handle_quit(self, event: Event) -> None:
         self.running = False
 
+    def handle_connection_failed(self, event: Event) -> None:
+        if isinstance(self.current_menu, GameMenu):
+            self.current_menu.disconnect()
+        self.change_menu(MainMenu())
+
     def handle_button_click(self, event: Event) -> None:
         button = event.get("button")
         if button is None:
@@ -49,5 +57,7 @@ class Game:
         if button.text == "Play":
             self.change_menu(GameMenu())
         if button.text == "Back":
+            if isinstance(self.current_menu, GameMenu):
+                self.current_menu.disconnect()
             self.change_menu(MainMenu())
 

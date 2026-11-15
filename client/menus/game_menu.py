@@ -1,3 +1,8 @@
+import socket
+import select
+
+from common.protocol import MessageType, Protocol, RegisterResponseCode
+from client.event_manager import Event, EventManager, EventType
 from .menu import Menu
 from ui.button import Button
 import pygame
@@ -10,6 +15,28 @@ class GameMenu(Menu):
             Button(pygame.color.Color(0, 255, 0), "Back", pygame.Vector2(20, 20), pygame.Vector2(50, 30))
         ]
 
+        HOST = '127.0.0.1'
+        PORT = 50007
+        self.request_id = 1
+        self.registered = False
+        self.event_manager = EventManager.get_instance()
+        self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message)
+        self.connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        print(f"Connecting to game server at {HOST}:{PORT}...")
+        try:
+            self.connection.connect((HOST, PORT))
+        except OSError as error:
+            print(f"Unable to connect to game server: {error}")
+            self.connection.close()
+            self.connection = None
+            self.event_manager.post(Event(EventType.CONNECTION_FAILED))
+            return
+
+        print("Connected to game server.")
+        Protocol.send_message(self.connection, Protocol.register(b"Player", self.request_id))
+        self.connection.setblocking(False)
+
+
     def draw(self, display: pygame.Surface):
         display.fill((0, 0, 0))
         title_surf = self.title_font.render("This is the game", antialias=True, color=pygame.color.Color(255, 0, 0))
@@ -21,3 +48,53 @@ class GameMenu(Menu):
     def update(self):
         for button in self.buttons:
             button.update()
+
+        if self.connection is None:
+            return
+
+        readable, _, _ = select.select([self.connection], [], [], 0)
+        if not readable:
+            return
+
+        try:
+            message = Protocol.receive_message(self.connection)
+        except BlockingIOError:
+            return
+        except (ConnectionError, ValueError):
+            self.connection_failed()
+            return
+
+        self.event_manager.post(Event(EventType.MESSAGE_RECEIVED, {"message": message}))
+
+    def handle_message(self, event: Event) -> None:
+        message = event.get("message")
+        if message is None:
+            return
+
+        if message.message_type is MessageType.REGISTER_RESPONSE:
+            request_id, response_code = message.data
+            if request_id != self.request_id:
+                print("Received a registration response for an unknown request.")
+                return
+
+            if response_code == RegisterResponseCode.OK:
+                self.registered = True
+                print("Registered with the game server.")
+            elif response_code == RegisterResponseCode.DUPLICATE_USERNAME:
+                print("Unable to register: username is already in use.")
+                self.connection_failed()
+            else:
+                print(f"Unable to register: unknown response code {response_code}.")
+                self.connection_failed()
+            return
+
+        message.print()
+
+    def disconnect(self) -> None:
+        if self.connection is not None:
+            self.connection.close()
+            self.connection = None
+
+    def connection_failed(self) -> None:
+        self.disconnect()
+        self.event_manager.post(Event(EventType.CONNECTION_FAILED))

@@ -9,6 +9,8 @@ class EventType:
     QUIT = pygame.QUIT
     KEYDOWN = pygame.KEYDOWN
     BUTTON_CLICK = pygame.event.custom_type()
+    MESSAGE_RECEIVED = pygame.event.custom_type()
+    CONNECTION_FAILED = pygame.event.custom_type()
 
 class EventKeys:
     UP = pygame.K_UP

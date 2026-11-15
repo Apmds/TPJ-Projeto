@@ -2,6 +2,8 @@ import socket
 import selectors
 import logging
 
+from common.protocol import MessageType, Protocol, RegisterResponseCode
+
 logging.basicConfig(
     level=logging.DEBUG,
     handlers=[
@@ -16,6 +18,7 @@ class Server:
         self.port = 50007
 
         self.selector = selectors.DefaultSelector()
+        self.players = {}
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
@@ -44,17 +47,37 @@ class Server:
 
     def read(self, conn : socket.socket, mask):
         '''Called when a socket has sent a message to the server.'''
-        data = conn.recv(1024)
-
-        if data:
-            print(data)
-        else:   # Remove if empty data
-            logging.debug(f"{conn.getpeername()} exited.")
+        try:
+            message = Protocol.receive_message(conn)
+        except (ConnectionError, ValueError, BlockingIOError) as error:
+            logging.debug(f"Invalid message from {conn.getpeername()}: {error}")
             self.removeConn(conn)
+            return
+
+        self.handle_message(conn, message)
+
+    def handle_message(self, conn: socket.socket, message) -> None:
+        '''Handle a validated protocol message.'''
+        if message.message_type is MessageType.REGISTER:
+            request_id, name = message.data
+            name = name.rstrip(bytes(1))
+            logging.debug(f"Register request from {name!r}")
+
+            if name in self.players.values():
+                response_code = RegisterResponseCode.DUPLICATE_USERNAME
+            else:
+                self.players[conn] = name
+                response_code = RegisterResponseCode.OK
+
+            Protocol.send_message(conn, Protocol.register_response(request_id, response_code))
+            return
+
+        logging.debug(f"Unhandled message type: {message.message_type.name}")
 
     def removeConn(self, conn : socket.socket):
         '''Remove the connection from the server.'''
         logging.debug(f"Closing {conn.getpeername()}")
+        self.players.pop(conn, None)
         self.selector.unregister(conn)
 
         conn.close()
