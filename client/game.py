@@ -4,8 +4,9 @@ import pygame
 from client.event_manager import Event, EventManager, EventType
 
 class Game:
-    def __init__(self):
+    def __init__(self, player_name="Player"):
         self.screen = pygame.display.set_mode((1280, 720))
+        self.player_name = player_name
         self.clock = pygame.time.Clock()
         self.running = False
         self.event_manager = EventManager.get_instance()
@@ -55,7 +56,7 @@ class Game:
         if button.text == "Quit":
             self.running = False
         if button.text == "Play":
-            self.change_menu(GameMenu())
+            self.change_menu(GameMenu(self.player_name))
         if button.text == "Back":
             if isinstance(self.current_menu, GameMenu):
                 self.current_menu.disconnect()

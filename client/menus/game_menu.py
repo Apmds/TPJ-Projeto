@@ -8,8 +8,9 @@ from ui.button import Button
 import pygame
 
 class GameMenu(Menu):
-    def __init__(self):
+    def __init__(self, player_name="Player"):
         self.title_font = pygame.font.Font(size=30)
+        self.player_name = player_name.encode("utf-8")[:16]
 
         self.buttons = [
             Button(pygame.color.Color(0, 255, 0), "Back", pygame.Vector2(20, 20), pygame.Vector2(50, 30))
@@ -33,7 +34,9 @@ class GameMenu(Menu):
             return
 
         print("Connected to game server.")
-        Protocol.send_message(self.connection, Protocol.register(b"Player", self.request_id))
+        Protocol.send_message(
+            self.connection, Protocol.register(self.player_name, self.request_id)
+        )
         self.connection.setblocking(False)
 
 
