@@ -10,6 +10,12 @@ class MessageType(IntEnum):
     PLAYER_STATE_UPDATE = 3
 
 
+DATA_STRUCTS = {
+    MessageType.REGISTER: Struct("<H16s"),
+    MessageType.REGISTER_RESPONSE: Struct("<H"),
+}
+
+
 class Message:
     """Base class for messages."""
 
@@ -43,7 +49,7 @@ class RegisterMessage(Message):
     """Message sent by the client to register."""
 
     def __init__(self, name, request_id):
-        data_struct = Struct("<H16s")
+        data_struct = DATA_STRUCTS[MessageType.REGISTER]
         data = HEADER_STRUCT.pack(MessageType.REGISTER) + data_struct.pack(request_id, name)
         super().__init__(data, data_struct)
 
@@ -55,7 +61,7 @@ class RegisterResponse(Message):
     """Answer to RegisterMessage."""
 
     def __init__(self, request_id):
-            data_struct = Struct("<H")
+            data_struct = DATA_STRUCTS[MessageType.REGISTER_RESPONSE]
             data = HEADER_STRUCT.pack(MessageType.REGISTER_RESPONSE) + data_struct.pack(request_id)
             super().__init__(data, data_struct)
 
@@ -69,3 +75,51 @@ class PlayerListUpdateMessage(Message):
 
 class PlayerStateUpdateMessage(Message):
     """Message sent by the client or server to update the state of a set of players."""
+
+
+class Protocol:
+    """Helpers for creating and sending protocol messages."""
+
+    @staticmethod
+    def register(name: bytes, request_id: int) -> RegisterMessage:
+        return RegisterMessage(name, request_id)
+
+    @staticmethod
+    def register_response(request_id: int) -> RegisterResponse:
+        return RegisterResponse(request_id)
+
+    @staticmethod
+    def send_message(connection, message: Message) -> None:
+        if not isinstance(message, Message):
+            raise TypeError("message must be a Message")
+
+        connection.sendall(message.pack())
+
+    @staticmethod
+    def receive_message(connection) -> Message:
+        header = Protocol._receive_exact(connection, HEADER_STRUCT.size)
+        (message_type_value,) = HEADER_STRUCT.unpack(header)
+
+        try:
+            message_type = MessageType(message_type_value)
+        except ValueError as error:
+            raise ValueError(
+                f"unsupported message type: {message_type_value}"
+            ) from error
+
+        data_struct = DATA_STRUCTS.get(message_type)
+        if data_struct is None:
+            raise ValueError(f"unsupported message type: {message_type.name}")
+
+        payload = Protocol._receive_exact(connection, data_struct.size)
+        return Message(header + payload, data_struct)
+
+    @staticmethod
+    def _receive_exact(connection, size: int) -> bytes:
+        data = bytearray()
+        while len(data) < size:
+            chunk = connection.recv(size - len(data))
+            if not chunk:
+                raise ConnectionError("connection closed before receiving a message")
+            data.extend(chunk)
+        return bytes(data)
