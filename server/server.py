@@ -70,14 +70,24 @@ class Server:
                 response_code = RegisterResponseCode.OK
 
             Protocol.send_message(conn, Protocol.register_response(request_id, response_code))
+            if response_code == RegisterResponseCode.OK:
+                self.send_player_list()
             return
 
         logging.debug(f"Unhandled message type: {message.message_type.name}")
 
+    def send_player_list(self) -> None:
+        player_list = list(self.players.values())
+        message = Protocol.player_list_update(player_list)
+        for conn in self.players:
+            Protocol.send_message(conn, message)
+
     def removeConn(self, conn : socket.socket):
         '''Remove the connection from the server.'''
         logging.debug(f"Closing {conn.getpeername()}")
-        self.players.pop(conn, None)
+        removed_player = self.players.pop(conn, None)
         self.selector.unregister(conn)
 
         conn.close()
+        if removed_player is not None:
+            self.send_player_list()

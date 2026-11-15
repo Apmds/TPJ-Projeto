@@ -8,6 +8,7 @@ class MessageType(IntEnum):
     REGISTER = 1
     REGISTER_RESPONSE = 2
     PLAYER_STATE_UPDATE = 3
+    PLAYER_LIST_UPDATE = 4
 
 
 class RegisterResponseCode(IntEnum):
@@ -19,6 +20,9 @@ DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<H16s"),
     MessageType.REGISTER_RESPONSE: Struct("<HB"),
 }
+
+ARRAY_LENGTH_STRUCT = Struct("<H")
+PLAYER_NAME_STRUCT = Struct("<16s")
 
 
 class Message:
@@ -78,8 +82,55 @@ class RegisterResponse(Message):
 class PlayerRoleAssignMessage(Message):
     """Message sent by the server to assign a role (hider or seeker) to a player."""
 
+class StartGameMessage(Message):
+    """Message sent by the client to start the game."""
+
+class StartGameResponse(Message):
+    """Response to StartGameMessage."""
+
 class PlayerListUpdateMessage(Message):
     """Message sent by the server to update the list of players."""
+
+
+    def __init__(self, players):
+        if len(players) > 0xFFFF:
+            raise ValueError("too many players")
+
+        encoded_players = [self._encode_player_name(player) for player in players]
+        data_struct = Struct("<H" + "16s" * len(encoded_players))
+        data = HEADER_STRUCT.pack(MessageType.PLAYER_LIST_UPDATE) + data_struct.pack(
+            len(encoded_players), *encoded_players
+        )
+        super().__init__(data, data_struct)
+        self.players = [name.rstrip(bytes(1)).decode("utf-8", errors="replace")
+                        for name in encoded_players]
+
+    @staticmethod
+    def _encode_player_name(player) -> bytes:
+        if isinstance(player, str):
+            player = player.encode("utf-8")
+        if not isinstance(player, bytes):
+            raise TypeError("player names must be str or bytes")
+        return player[:PLAYER_NAME_STRUCT.size].ljust(PLAYER_NAME_STRUCT.size, bytes(1))
+
+    @classmethod
+    def from_bytes(cls, data: bytes):
+        if len(data) < HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size:
+            raise ValueError("invalid player list message size")
+
+        (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, HEADER_STRUCT.size)
+        expected_size = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size + count * PLAYER_NAME_STRUCT.size
+        if len(data) != expected_size:
+            raise ValueError(
+                f"invalid player list message size: expected {expected_size} bytes, got {len(data)}"
+            )
+
+        names_offset = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size
+        names = [
+            PLAYER_NAME_STRUCT.unpack_from(data, names_offset + index * PLAYER_NAME_STRUCT.size)[0]
+            for index in range(count)
+        ]
+        return cls(names)
 
 class PlayerStateUpdateMessage(Message):
     """Message sent by the client or server to update the state of a set of players."""
@@ -95,6 +146,10 @@ class Protocol:
     @staticmethod
     def register_response(request_id: int, response_code: int) -> RegisterResponse:
         return RegisterResponse(request_id, response_code)
+
+    @staticmethod
+    def player_list_update(players) -> PlayerListUpdateMessage:
+        return PlayerListUpdateMessage(players)
 
     @staticmethod
     def send_message(connection, message: Message) -> None:
@@ -116,6 +171,12 @@ class Protocol:
             ) from error
 
         data_struct = DATA_STRUCTS.get(message_type)
+        if message_type is MessageType.PLAYER_LIST_UPDATE:
+            count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
+            (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
+            payload = Protocol._receive_exact(connection, count * PLAYER_NAME_STRUCT.size)
+            return PlayerListUpdateMessage.from_bytes(header + count_data + payload)
+
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
 

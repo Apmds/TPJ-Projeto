@@ -1,7 +1,11 @@
 import socket
 import select
 
-from common.protocol import MessageType, Protocol, RegisterResponseCode
+from common.protocol import (
+    MessageType,
+    Protocol,
+    RegisterResponseCode,
+)
 from client.event_manager import Event, EventManager, EventType
 from .menu import Menu
 from ui.button import Button
@@ -11,6 +15,7 @@ class GameMenu(Menu):
     def __init__(self, player_name="Player"):
         self.title_font = pygame.font.Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
+        self.players = []
 
         self.buttons = [
             Button(pygame.color.Color(0, 255, 0), "Back", pygame.Vector2(20, 20), pygame.Vector2(50, 30))
@@ -44,6 +49,12 @@ class GameMenu(Menu):
         display.fill((0, 0, 0))
         title_surf = self.title_font.render("This is the game", antialias=True, color=pygame.color.Color(255, 0, 0))
         display.blit(title_surf, (1280/2, 720/2))
+
+        for index, player in enumerate(self.players):
+            player_surf = self.title_font.render(
+                player, antialias=True, color=pygame.color.Color(255, 255, 255)
+            )
+            display.blit(player_surf, (20, 100 + index * 40))
 
         for button in self.buttons:
             button.draw(display)
@@ -89,6 +100,10 @@ class GameMenu(Menu):
             else:
                 print(f"Unable to register: unknown response code {response_code}.")
                 self.connection_failed()
+            return
+
+        if message.message_type is MessageType.PLAYER_LIST_UPDATE:
+            self.players = message.players
             return
 
         message.print()
