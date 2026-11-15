@@ -1,4 +1,5 @@
 from menus.main_menu import MainMenu
+from menus.game_menu import GameMenu
 import pygame
 from client.event_manager import Event, EventManager, EventType
 
@@ -20,13 +21,14 @@ class Game:
 
             self.update()
 
-            # RENDER YOUR GAME HERE
             self.draw()
 
-            # flip() the display to put your work on screen
             pygame.display.flip()
 
-            self.clock.tick(60)  # limits FPS to 60
+            self.clock.tick(60)
+
+    def change_menu(self, menu):
+        self.current_menu = menu
 
     def update(self):
         self.current_menu.update()
@@ -39,6 +41,13 @@ class Game:
 
     def handle_button_click(self, event: Event) -> None:
         button = event.get("button")
-        if button is not None and button.text == "Quit":
+        if button is None:
+            return
+        
+        if button.text == "Quit":
             self.running = False
+        if button.text == "Play":
+            self.change_menu(GameMenu())
+        if button.text == "Back":
+            self.change_menu(MainMenu())
 
