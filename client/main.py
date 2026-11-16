@@ -1,19 +1,12 @@
 import pygame
-import socket
+import sys
 
 from game import Game
 
 def main():
-    HOST = '127.0.0.1'
-    PORT = 50007
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.connect((HOST, PORT))
-        s.sendall(b'Hello, world')
-        s.close()
-
-
     pygame.init()
-    game = Game()
+    player_name = sys.argv[1] if len(sys.argv) > 1 else "Player"
+    game = Game(player_name)
     game.run()
 
     pygame.quit()

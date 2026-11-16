@@ -13,7 +13,7 @@ class MainMenu(Menu):
         ]
 
     def draw(self, display: pygame.Surface):
-
+        display.fill((0, 0, 0))
         title_surf = self.title_font.render("Very cool game", antialias=True, color=pygame.color.Color(255, 0, 0))
         display.blit(title_surf, (1280/2, 720/2))
 

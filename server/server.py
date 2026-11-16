@@ -2,6 +2,9 @@ import socket
 import selectors
 import logging
 
+from common.protocol import MessageType, Protocol, RegisterResponseCode
+from player_data import PlayerData
+
 logging.basicConfig(
     level=logging.DEBUG,
     handlers=[
@@ -16,6 +19,7 @@ class Server:
         self.port = 50007
 
         self.selector = selectors.DefaultSelector()
+        self.players: dict[socket.socket, PlayerData] = {}
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
@@ -44,17 +48,86 @@ class Server:
 
     def read(self, conn : socket.socket, mask):
         '''Called when a socket has sent a message to the server.'''
-        data = conn.recv(1024)
-
-        if data:
-            print(data)
-        else:   # Remove if empty data
-            logging.debug(f"{conn.getpeername()} exited.")
+        try:
+            message = Protocol.receive_message(conn)
+        except (ConnectionError, ValueError, BlockingIOError) as error:
+            try:
+                peer = conn.getpeername()
+            except OSError:
+                peer = "disconnected client"
+            logging.debug(f"Invalid message from {peer}: {error}")
             self.removeConn(conn)
+            return
+
+        self.handle_message(conn, message)
+
+    def handle_message(self, conn: socket.socket, message) -> None:
+        '''Handle a validated protocol message.'''
+        if message.message_type is MessageType.REGISTER:
+            request_id, name = message.data
+            name = name.rstrip(bytes(1))
+            logging.debug(f"Register request from {name!r}")
+
+            if name in self.get_player_names():
+                response_code = RegisterResponseCode.DUPLICATE_USERNAME
+            else:
+                self.players[conn] = self.create_default_player_data(name)
+                response_code = RegisterResponseCode.OK
+
+            Protocol.send_message(conn, Protocol.register_response(request_id, response_code))
+            if response_code == RegisterResponseCode.OK:
+                self.send_player_list()
+            return
+
+        if message.message_type is MessageType.PLAYER_STATE_UPDATE:
+            data = PlayerData.fromPlayerStateUpdateMessage(message)
+            if data.name in self.get_player_names():
+                self.players[conn] = data
+                self.update_players_state(conn, data)
+            else:
+                logging.debug(f"Received state update from unknown player: {data.name}")
+
+            return
+
+        logging.debug(f"Unhandled message type: {message.message_type.name}")
+
+    def get_player_names(self) -> list[str]:
+        ret = []
+        for data in self.players.values():
+            ret.append(data.name)
+        return ret
+
+    def create_default_player_data(self, name) -> PlayerData:
+        return PlayerData(name, 0, 0, 0, 0, 0)
+
+    def update_players_state(self, sender: socket.socket, player: PlayerData):
+        """Broadcast a player's latest state to every other registered client."""
+        message = player.asPlayerStateUpdateMessage()
+        for conn in self.players:
+            if conn is not sender:
+                Protocol.send_message(conn, message)
+
+    def send_player_list(self) -> None:
+        """Sends the player list to all players"""
+
+        player_list = self.get_player_names()
+        message = Protocol.player_list_update(player_list)
+        for conn in self.players:
+            Protocol.send_message(conn, message)
 
     def removeConn(self, conn : socket.socket):
         '''Remove the connection from the server.'''
-        logging.debug(f"Closing {conn.getpeername()}")
-        self.selector.unregister(conn)
+        try:
+            peer = conn.getpeername()
+        except OSError:
+            peer = "disconnected client"
+        logging.debug(f"Closing {peer}")
+        removed_player = self.players.pop(conn, None)
+        try:
+            self.selector.unregister(conn)
+        except (KeyError, OSError):
+            pass
 
         conn.close()
+        if removed_player is not None:
+            self.send_player_list()
