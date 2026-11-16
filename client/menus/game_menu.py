@@ -3,6 +3,7 @@ import select
 from random import randint
 
 from common.protocol import (
+    Connection,
     MessageType,
     Protocol,
     RegisterResponseCode,
@@ -32,18 +33,19 @@ class GameMenu(Menu):
         self.registered = False
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message)
-        self.connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.connection = Connection(
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM), (HOST, PORT)
+        )
         print(f"Connecting to game server at {HOST}:{PORT}...")
-        try:
-            self.connection.connect((HOST, PORT))
-        except OSError as error:
-            print(f"Unable to connect to game server: {error}")
-            self.connection.close()
-            self.connection = None
-            self.event_manager.post(Event(EventType.CONNECTION_FAILED))
-            return
+        #try:
+        #    self.connection.connect((HOST, PORT))
+        #except OSError as error:
+        #    print(f"Unable to connect to game server: {error}")
+        #    self.connection.close()
+        #    self.connection = None
+        #    self.event_manager.post(Event(EventType.CONNECTION_FAILED))
+        #    return
 
-        print("Connected to game server.")
         Protocol.send_message(
             self.connection, Protocol.register(self.player_name, self.request_id)
         )
@@ -88,7 +90,7 @@ class GameMenu(Menu):
             ),
         )
 
-        readable, _, _ = select.select([self.connection], [], [], 0)
+        readable, _, _ = select.select([self.connection.sock], [], [], 0)
         if not readable:
             return
 

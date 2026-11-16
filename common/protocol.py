@@ -1,5 +1,6 @@
 from enum import IntEnum
 from struct import Struct
+from socket import SOCK_STREAM, socket
 
 HEADER_STRUCT = Struct("<B")
 
@@ -172,7 +173,7 @@ class Protocol:
         if not isinstance(message, Message):
             raise TypeError("message must be a Message")
 
-        connection.sendall(message.pack())
+        connection.send(message.pack())
 
     @staticmethod
     def receive_message(connection) -> Message:
@@ -206,8 +207,57 @@ class Protocol:
     def _receive_exact(connection, size: int) -> bytes:
         data = bytearray()
         while len(data) < size:
-            chunk = connection.recv(size - len(data))
+            chunk = connection.receive(size - len(data))
             if not chunk:
                 raise ConnectionError("connection closed before receiving a message")
             data.extend(chunk)
         return bytes(data)
+
+class Connection:
+    """Class that encapsulates a socket and its connection to an address."""
+
+    def __init__(self, sock: socket, address=None):
+        if not isinstance(sock, socket):
+            raise TypeError("sock must be a socket")
+
+        self.sock = sock
+        self.address = address
+        self._pending = bytearray()
+
+    @property
+    def is_tcp(self) -> bool:
+        return self.sock.type & 0xF == SOCK_STREAM
+
+    def send(self, data: bytes) -> None:
+        if self.is_tcp:
+            self.sock.sendall(data)
+            return
+
+        if self.address is None:
+            raise ValueError("UDP connection has no destination address")
+        self.sock.sendto(data, self.address)
+
+    def receive(self, size: int) -> bytes:
+        if size <= 0:
+            return b""
+
+        if self._pending:
+            data = bytes(self._pending[:size])
+            del self._pending[:size]
+            return data
+
+        if self.is_tcp:
+            return self.sock.recv(size)
+
+        data, address = self.sock.recvfrom(65535)
+        self.address = address
+        self._pending.extend(data)
+        return self.receive(size)
+
+    def setblocking(self, flag: bool) -> None:
+        self.sock.setblocking(flag)
+
+    def close(self) -> None:
+        self.sock.close()
+
+    

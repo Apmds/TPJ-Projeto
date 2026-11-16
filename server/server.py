@@ -2,7 +2,7 @@ import socket
 import selectors
 import logging
 
-from common.protocol import MessageType, Protocol, RegisterResponseCode
+from common.protocol import Connection, MessageType, Protocol, RegisterResponseCode
 from player_data import PlayerData
 
 logging.basicConfig(
@@ -19,14 +19,14 @@ class Server:
         self.port = 50007
 
         self.selector = selectors.DefaultSelector()
-        self.players: dict[socket.socket, PlayerData] = {}
-        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.players: dict[Connection, PlayerData] = {}
+        self.connections: dict[tuple[str, int], Connection] = {}
+        self.connection = Connection(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        self.connection.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
-        self.socket.bind((self.host, self.port))
-        self.socket.listen(1)
-        self.socket.setblocking(False)
-        self.selector.register(self.socket, selectors.EVENT_READ, self.accept)
+        self.connection.sock.bind((self.host, self.port))
+        self.connection.setblocking(False)
+        self.selector.register(self.connection.sock, selectors.EVENT_READ, self.read)
 
         logging.debug("Server ready")
 
@@ -46,22 +46,25 @@ class Server:
         logging.debug(f'{addr} connected.')
         self.selector.register(conn, selectors.EVENT_READ, self.read)
 
-    def read(self, conn : socket.socket, mask):
+    def read(self, sock: socket, mask):
         '''Called when a socket has sent a message to the server.'''
         try:
-            message = Protocol.receive_message(conn)
+            message = Protocol.receive_message(self.connection)
+            conn = self.connections.setdefault(
+                self.connection.address,
+                Connection(sock, self.connection.address),
+            )
         except (ConnectionError, ValueError, BlockingIOError) as error:
             try:
-                peer = conn.getpeername()
+                peer = self.connection.address or "unknown client"
             except OSError:
                 peer = "disconnected client"
             logging.debug(f"Invalid message from {peer}: {error}")
-            self.removeConn(conn)
             return
 
         self.handle_message(conn, message)
 
-    def handle_message(self, conn: socket.socket, message) -> None:
+    def handle_message(self, conn: Connection, message) -> None:
         '''Handle a validated protocol message.'''
         if message.message_type is MessageType.REGISTER:
             request_id, name = message.data
@@ -100,7 +103,7 @@ class Server:
     def create_default_player_data(self, name) -> PlayerData:
         return PlayerData(name, 0, 0, 0, 0, 0)
 
-    def update_players_state(self, sender: socket.socket, player: PlayerData):
+    def update_players_state(self, sender: Connection, player: PlayerData):
         """Broadcast a player's latest state to every other registered client."""
         message = player.asPlayerStateUpdateMessage()
         for conn in self.players:
@@ -115,16 +118,16 @@ class Server:
         for conn in self.players:
             Protocol.send_message(conn, message)
 
-    def removeConn(self, conn : socket.socket):
+    def removeConn(self, conn: Connection):
         '''Remove the connection from the server.'''
         try:
-            peer = conn.getpeername()
+            peer = conn.address
         except OSError:
             peer = "disconnected client"
         logging.debug(f"Closing {peer}")
         removed_player = self.players.pop(conn, None)
         try:
-            self.selector.unregister(conn)
+            self.selector.unregister(conn.sock)
         except (KeyError, OSError):
             pass
 
