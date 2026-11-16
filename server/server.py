@@ -3,6 +3,7 @@ import selectors
 import logging
 
 from common.protocol import MessageType, Protocol, RegisterResponseCode
+from player_data import PlayerData
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -18,7 +19,7 @@ class Server:
         self.port = 50007
 
         self.selector = selectors.DefaultSelector()
-        self.players = {}
+        self.players: dict[socket.socket, PlayerData] = {}
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
@@ -63,10 +64,10 @@ class Server:
             name = name.rstrip(bytes(1))
             logging.debug(f"Register request from {name!r}")
 
-            if name in self.players.values():
+            if name in self.get_player_names():
                 response_code = RegisterResponseCode.DUPLICATE_USERNAME
             else:
-                self.players[conn] = name
+                self.players[conn] = self.create_default_player_data(name)
                 response_code = RegisterResponseCode.OK
 
             Protocol.send_message(conn, Protocol.register_response(request_id, response_code))
@@ -74,10 +75,33 @@ class Server:
                 self.send_player_list()
             return
 
+        if message.message_type is MessageType.PLAYER_STATE_UPDATE:
+            data = PlayerData.fromPlayerStateUpdateMessage(message)
+            if data.name in self.get_player_names():
+                self.players[conn] = data
+                self.update_players_state()
+            else:
+                logging.debug(f"Received state update from unknown player: {data.name}")
+
         logging.debug(f"Unhandled message type: {message.message_type.name}")
 
+    def get_player_names(self) -> list[str]:
+        ret = []
+        for data in self.players.values():
+            ret.append(data.name)
+        return ret
+
+    def create_default_player_data(self, name) -> PlayerData:
+        return PlayerData(name, 0, 0, 0, 0, 0)
+
+    def update_players_state(self):
+        """Updates the state of all players"""
+        pass
+
     def send_player_list(self) -> None:
-        player_list = list(self.players.values())
+        """Sends the player list to all players"""
+
+        player_list = self.get_player_names()
         message = Protocol.player_list_update(player_list)
         for conn in self.players:
             Protocol.send_message(conn, message)

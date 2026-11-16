@@ -16,13 +16,15 @@ class RegisterResponseCode(IntEnum):
     DUPLICATE_USERNAME = 1
 
 
+ARRAY_LENGTH_STRUCT = Struct("<H")
+PLAYER_NAME_STRUCT = Struct("<16s")
+PLAYER_DATA_STRUCT = Struct("<16sddBBB") # Name, x, y, color.r, color.g, color.b
+
 DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<H16s"),
     MessageType.REGISTER_RESPONSE: Struct("<HB"),
+    MessageType.PLAYER_STATE_UPDATE: PLAYER_DATA_STRUCT,
 }
-
-ARRAY_LENGTH_STRUCT = Struct("<H")
-PLAYER_NAME_STRUCT = Struct("<16s")
 
 
 class Message:
@@ -135,6 +137,14 @@ class PlayerListUpdateMessage(Message):
 class PlayerStateUpdateMessage(Message):
     """Message sent by the client or server to update the state of a set of players."""
 
+    def __init__(self, name, x, y, r, g, b):
+        data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
+        data = data_struct.pack(name, x, y, r, g, b)
+        super().__init__(data, data_struct)
+
+        self.name = name
+        self.position = (x, y)
+        self.color = (r, g, b)
 
 class Protocol:
     """Helpers for creating and sending protocol messages."""
@@ -150,6 +160,10 @@ class Protocol:
     @staticmethod
     def player_list_update(players) -> PlayerListUpdateMessage:
         return PlayerListUpdateMessage(players)
+
+    @staticmethod
+    def player_state_update(name, x, y, r, g, b) -> PlayerStateUpdateMessage:
+        return PlayerStateUpdateMessage(name, x, y, r, g, b)
 
     @staticmethod
     def send_message(connection, message: Message) -> None:

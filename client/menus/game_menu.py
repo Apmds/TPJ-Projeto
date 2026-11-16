@@ -9,6 +9,8 @@ from common.protocol import (
 from client.event_manager import Event, EventManager, EventType
 from .menu import Menu
 from ui.button import Button
+from player.player import Player
+from player.controller import PlayerController
 import pygame
 
 class GameMenu(Menu):
@@ -16,6 +18,8 @@ class GameMenu(Menu):
         self.title_font = pygame.font.Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.players = []
+        self.player: Player = Player()
+        self.controller: PlayerController = PlayerController(self.player)
 
         self.buttons = [
             Button(pygame.color.Color(0, 255, 0), "Back", pygame.Vector2(20, 20), pygame.Vector2(50, 30))
@@ -59,9 +63,14 @@ class GameMenu(Menu):
         for button in self.buttons:
             button.draw(display)
 
+        self.player.draw(display)
+
     def update(self):
         for button in self.buttons:
             button.update()
+
+        self.controller.update()
+        self.player.update(1/60)
 
         if self.connection is None:
             return
