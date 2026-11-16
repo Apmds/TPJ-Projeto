@@ -61,7 +61,6 @@ class GameMenu(Menu):
             )
             display.blit(player_surf, (20, 100 + index * 40))
             if name != self.player_name.decode("utf-8"):
-                print(f"{name} != {self.player_name}")
                 player.draw(display)
 
         for button in self.buttons:

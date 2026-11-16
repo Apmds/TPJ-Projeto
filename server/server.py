@@ -51,7 +51,11 @@ class Server:
         try:
             message = Protocol.receive_message(conn)
         except (ConnectionError, ValueError, BlockingIOError) as error:
-            logging.debug(f"Invalid message from {conn.getpeername()}: {error}")
+            try:
+                peer = conn.getpeername()
+            except OSError:
+                peer = "disconnected client"
+            logging.debug(f"Invalid message from {peer}: {error}")
             self.removeConn(conn)
             return
 
@@ -113,9 +117,16 @@ class Server:
 
     def removeConn(self, conn : socket.socket):
         '''Remove the connection from the server.'''
-        logging.debug(f"Closing {conn.getpeername()}")
+        try:
+            peer = conn.getpeername()
+        except OSError:
+            peer = "disconnected client"
+        logging.debug(f"Closing {peer}")
         removed_player = self.players.pop(conn, None)
-        self.selector.unregister(conn)
+        try:
+            self.selector.unregister(conn)
+        except (KeyError, OSError):
+            pass
 
         conn.close()
         if removed_player is not None:
