@@ -139,10 +139,12 @@ class PlayerStateUpdateMessage(Message):
 
     def __init__(self, name, x, y, r, g, b):
         data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
-        data = data_struct.pack(name, x, y, r, g, b)
+        data = HEADER_STRUCT.pack(MessageType.PLAYER_STATE_UPDATE) + data_struct.pack(
+            name, x, y, r, g, b
+        )
         super().__init__(data, data_struct)
 
-        self.name = name
+        self.name = name.rstrip(bytes(1)) if isinstance(name, bytes) else name
         self.position = (x, y)
         self.color = (r, g, b)
 
@@ -195,6 +197,9 @@ class Protocol:
             raise ValueError(f"unsupported message type: {message_type.name}")
 
         payload = Protocol._receive_exact(connection, data_struct.size)
+        if message_type is MessageType.PLAYER_STATE_UPDATE:
+            name, x, y, r, g, b = data_struct.unpack(payload)
+            return PlayerStateUpdateMessage(name, x, y, r, g, b)
         return Message(header + payload, data_struct)
 
     @staticmethod

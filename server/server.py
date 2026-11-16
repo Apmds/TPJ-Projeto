@@ -79,9 +79,11 @@ class Server:
             data = PlayerData.fromPlayerStateUpdateMessage(message)
             if data.name in self.get_player_names():
                 self.players[conn] = data
-                self.update_players_state()
+                self.update_players_state(conn, data)
             else:
                 logging.debug(f"Received state update from unknown player: {data.name}")
+
+            return
 
         logging.debug(f"Unhandled message type: {message.message_type.name}")
 
@@ -94,9 +96,12 @@ class Server:
     def create_default_player_data(self, name) -> PlayerData:
         return PlayerData(name, 0, 0, 0, 0, 0)
 
-    def update_players_state(self):
-        """Updates the state of all players"""
-        pass
+    def update_players_state(self, sender: socket.socket, player: PlayerData):
+        """Broadcast a player's latest state to every other registered client."""
+        message = player.asPlayerStateUpdateMessage()
+        for conn in self.players:
+            if conn is not sender:
+                Protocol.send_message(conn, message)
 
     def send_player_list(self) -> None:
         """Sends the player list to all players"""

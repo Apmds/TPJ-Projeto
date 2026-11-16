@@ -1,5 +1,6 @@
 import socket
 import select
+from random import randint
 
 from common.protocol import (
     MessageType,
@@ -17,8 +18,8 @@ class GameMenu(Menu):
     def __init__(self, player_name="Player"):
         self.title_font = pygame.font.Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
-        self.players = []
-        self.player: Player = Player()
+        self.players: dict[str, Player] = {}
+        self.player: Player = Player(randint(100, 1180), randint(100, 620), randint(0, 255), randint(0, 255), randint(0, 255))
         self.controller: PlayerController = PlayerController(self.player)
 
         self.buttons = [
@@ -54,11 +55,14 @@ class GameMenu(Menu):
         title_surf = self.title_font.render("This is the game", antialias=True, color=pygame.color.Color(255, 0, 0))
         display.blit(title_surf, (1280/2, 720/2))
 
-        for index, player in enumerate(self.players):
+        for index, (name, player) in enumerate(self.players.items()):
             player_surf = self.title_font.render(
-                player, antialias=True, color=pygame.color.Color(255, 255, 255)
+                name, antialias=True, color=pygame.color.Color(255, 255, 255)
             )
             display.blit(player_surf, (20, 100 + index * 40))
+            if name != self.player_name.decode("utf-8"):
+                print(f"{name} != {self.player_name}")
+                player.draw(display)
 
         for button in self.buttons:
             button.draw(display)
@@ -74,6 +78,16 @@ class GameMenu(Menu):
 
         if self.connection is None:
             return
+
+        Protocol.send_message(
+            self.connection,
+            Protocol.player_state_update(
+                self.player_name,
+                self.player.pos.x,
+                self.player.pos.y,
+                *self.player.color,
+            ),
+        )
 
         readable, _, _ = select.select([self.connection], [], [], 0)
         if not readable:
@@ -112,7 +126,16 @@ class GameMenu(Menu):
             return
 
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
-            self.players = message.players
+            self.players = {
+                name: self.players.get(name, Player()) for name in message.players
+            }
+            return
+
+        if message.message_type is MessageType.PLAYER_STATE_UPDATE:
+            name = message.name.rstrip(bytes(1)).decode("utf-8", errors="replace")
+            player = self.players.setdefault(name, Player())
+            player.pos.update(*message.position)
+            player.color = message.color
             return
 
         message.print()
