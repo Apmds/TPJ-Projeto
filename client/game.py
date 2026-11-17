@@ -32,6 +32,7 @@ class Game:
             self.clock.tick(60)
 
     def change_menu(self, menu):
+        self.current_menu.close()
         self.current_menu = menu
 
     def update(self):

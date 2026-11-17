@@ -3,6 +3,7 @@ from client.game_world import GameWorld
 from client.network_client import NetworkClient
 from .menu import Menu
 from ui.button import Button
+from ui.text_box import TextBox
 import pygame
 
 class GameMenu(Menu):
@@ -56,3 +57,6 @@ class GameMenu(Menu):
     def connection_failed(self) -> None:
         self.disconnect()
         self.event_manager.post(Event(EventType.CONNECTION_FAILED))
+
+    def close(self) -> None:
+        pass

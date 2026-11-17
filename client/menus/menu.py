@@ -8,3 +8,7 @@ class Menu(ABC):
     @abstractmethod
     def update(self):
         raise NotImplemented
+
+    @abstractmethod
+    def close(self):
+        raise NotImplemented
