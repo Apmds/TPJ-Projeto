@@ -1,6 +1,7 @@
 import socket
 import selectors
 import logging
+import time
 
 from common.protocol import Connection, MessageType, Protocol, RegisterResponseCode
 from player_data import PlayerData
@@ -21,6 +22,8 @@ class Server:
         self.selector = selectors.DefaultSelector()
         self.players: dict[Connection, PlayerData] = {}
         self.connections: dict[tuple[str, int], Connection] = {}
+        self.last_activity: dict[Connection, float] = {}
+        self.client_timeout = 5.0
         self.connection = Connection(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         self.connection.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
@@ -33,10 +36,11 @@ class Server:
     def run(self):
         """Loop indefinetely."""
         while True:
-            events = self.selector.select()
+            events = self.selector.select(timeout=1.0)
             for key, mask in events:
                 callback = key.data
                 callback(key.fileobj, mask)
+            self.remove_timed_out_clients()
 
     def accept(self, sock : socket.socket, mask):
         '''Called when the server accepts a socket.'''
@@ -54,6 +58,7 @@ class Server:
                 self.connection.address,
                 Connection(sock, self.connection.address),
             )
+            self.last_activity[conn] = time.monotonic()
         except (ConnectionError, ValueError, BlockingIOError) as error:
             try:
                 peer = self.connection.address or "unknown client"
@@ -80,6 +85,14 @@ class Server:
             Protocol.send_message(conn, Protocol.register_response(request_id, response_code))
             if response_code == RegisterResponseCode.OK:
                 self.send_player_list()
+            return
+
+        if message.message_type is MessageType.HEARTBEAT:
+            Protocol.send_message(conn, Protocol.heartbeat())
+            return
+
+        if message.message_type is MessageType.LEAVE_GAME:
+            self.removeConn(conn)
             return
 
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
@@ -126,11 +139,13 @@ class Server:
             peer = "disconnected client"
         logging.debug(f"Closing {peer}")
         removed_player = self.players.pop(conn, None)
-        try:
-            self.selector.unregister(conn.sock)
-        except (KeyError, OSError):
-            pass
-
-        conn.close()
+        self.last_activity.pop(conn, None)
+        self.connections.pop(conn.address, None)
         if removed_player is not None:
             self.send_player_list()
+
+    def remove_timed_out_clients(self) -> None:
+        deadline = time.monotonic() - self.client_timeout
+        for conn, last_activity in list(self.last_activity.items()):
+            if last_activity < deadline:
+                self.removeConn(conn)

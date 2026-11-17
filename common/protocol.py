@@ -10,6 +10,8 @@ class MessageType(IntEnum):
     REGISTER_RESPONSE = 2
     PLAYER_STATE_UPDATE = 3
     PLAYER_LIST_UPDATE = 4
+    HEARTBEAT = 5
+    LEAVE_GAME = 6
 
 
 class RegisterResponseCode(IntEnum):
@@ -25,6 +27,8 @@ DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<H16s"),
     MessageType.REGISTER_RESPONSE: Struct("<HB"),
     MessageType.PLAYER_STATE_UPDATE: PLAYER_DATA_STRUCT,
+    MessageType.HEARTBEAT: Struct("<"),
+    MessageType.LEAVE_GAME: Struct("<"),
 }
 
 
@@ -149,6 +153,24 @@ class PlayerStateUpdateMessage(Message):
         self.position = (x, y)
         self.color = (r, g, b)
 
+
+class HeartbeatMessage(Message):
+    """Message used to check that the other endpoint is still available."""
+
+    def __init__(self):
+        data_struct = DATA_STRUCTS[MessageType.HEARTBEAT]
+        data = HEADER_STRUCT.pack(MessageType.HEARTBEAT)
+        super().__init__(data, data_struct)
+
+
+class LeaveGameMessage(Message):
+    """Message sent by a client when leaving the game."""
+
+    def __init__(self):
+        data_struct = DATA_STRUCTS[MessageType.LEAVE_GAME]
+        data = HEADER_STRUCT.pack(MessageType.LEAVE_GAME)
+        super().__init__(data, data_struct)
+
 class Protocol:
     """Helpers for creating and sending protocol messages."""
 
@@ -167,6 +189,14 @@ class Protocol:
     @staticmethod
     def player_state_update(name, x, y, r, g, b) -> PlayerStateUpdateMessage:
         return PlayerStateUpdateMessage(name, x, y, r, g, b)
+
+    @staticmethod
+    def heartbeat() -> HeartbeatMessage:
+        return HeartbeatMessage()
+
+    @staticmethod
+    def leave_game() -> LeaveGameMessage:
+        return LeaveGameMessage()
 
     @staticmethod
     def send_message(connection, message: Message) -> None:
@@ -201,6 +231,10 @@ class Protocol:
         if message_type is MessageType.PLAYER_STATE_UPDATE:
             name, x, y, r, g, b = data_struct.unpack(payload)
             return PlayerStateUpdateMessage(name, x, y, r, g, b)
+        if message_type is MessageType.HEARTBEAT:
+            return HeartbeatMessage()
+        if message_type is MessageType.LEAVE_GAME:
+            return LeaveGameMessage()
         return Message(header + payload, data_struct)
 
     @staticmethod

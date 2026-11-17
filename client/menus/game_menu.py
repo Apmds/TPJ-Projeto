@@ -1,5 +1,6 @@
 import socket
 import select
+import time
 from random import randint
 
 from common.protocol import (
@@ -31,6 +32,10 @@ class GameMenu(Menu):
         PORT = 50007
         self.request_id = 1
         self.registered = False
+        self.heartbeat_interval = 2.0
+        self.heartbeat_timeout = 5.0
+        self.last_heartbeat_sent = time.monotonic()
+        self.last_heartbeat_response = time.monotonic()
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message)
         self.connection = Connection(
@@ -80,6 +85,15 @@ class GameMenu(Menu):
         if self.connection is None:
             return
 
+        now = time.monotonic()
+        if now - self.last_heartbeat_sent >= self.heartbeat_interval:
+            Protocol.send_message(self.connection, Protocol.heartbeat())
+            self.last_heartbeat_sent = now
+
+        if now - self.last_heartbeat_response >= self.heartbeat_timeout:
+            self.connection_failed()
+            return
+
         Protocol.send_message(
             self.connection,
             Protocol.player_state_update(
@@ -126,6 +140,10 @@ class GameMenu(Menu):
                 self.connection_failed()
             return
 
+        if message.message_type is MessageType.HEARTBEAT:
+            self.last_heartbeat_response = time.monotonic()
+            return
+
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
             self.players = {
                 name: self.players.get(name, Player()) for name in message.players
@@ -145,6 +163,14 @@ class GameMenu(Menu):
         if self.connection is not None:
             self.connection.close()
             self.connection = None
+
+    def leave(self) -> None:
+        if self.connection is not None:
+            try:
+                Protocol.send_message(self.connection, Protocol.leave_game())
+            except OSError:
+                pass
+        self.disconnect()
 
     def connection_failed(self) -> None:
         self.disconnect()
