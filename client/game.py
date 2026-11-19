@@ -32,6 +32,7 @@ class Game:
             self.clock.tick(60)
 
     def change_menu(self, menu):
+        self.current_menu.close()
         self.current_menu = menu
 
     def update(self):
@@ -41,6 +42,8 @@ class Game:
         self.current_menu.draw(self.screen)
 
     def handle_quit(self, event: Event) -> None:
+        if isinstance(self.current_menu, GameMenu):
+            self.current_menu.leave()
         self.running = False
 
     def handle_connection_failed(self, event: Event) -> None:
@@ -59,6 +62,6 @@ class Game:
             self.change_menu(GameMenu(self.player_name))
         if button.text == "Back":
             if isinstance(self.current_menu, GameMenu):
-                self.current_menu.disconnect()
+                self.current_menu.leave()
             self.change_menu(MainMenu())
 

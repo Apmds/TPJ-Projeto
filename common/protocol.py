@@ -1,5 +1,6 @@
 from enum import IntEnum
 from struct import Struct
+from socket import SOCK_STREAM, socket
 
 HEADER_STRUCT = Struct("<B")
 
@@ -9,6 +10,8 @@ class MessageType(IntEnum):
     REGISTER_RESPONSE = 2
     PLAYER_STATE_UPDATE = 3
     PLAYER_LIST_UPDATE = 4
+    HEARTBEAT = 5
+    LEAVE_GAME = 6
 
 
 class RegisterResponseCode(IntEnum):
@@ -24,6 +27,8 @@ DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<H16s"),
     MessageType.REGISTER_RESPONSE: Struct("<HB"),
     MessageType.PLAYER_STATE_UPDATE: PLAYER_DATA_STRUCT,
+    MessageType.HEARTBEAT: Struct("<"),
+    MessageType.LEAVE_GAME: Struct("<"),
 }
 
 
@@ -148,6 +153,24 @@ class PlayerStateUpdateMessage(Message):
         self.position = (x, y)
         self.color = (r, g, b)
 
+
+class HeartbeatMessage(Message):
+    """Message used to check that the other endpoint is still available."""
+
+    def __init__(self):
+        data_struct = DATA_STRUCTS[MessageType.HEARTBEAT]
+        data = HEADER_STRUCT.pack(MessageType.HEARTBEAT)
+        super().__init__(data, data_struct)
+
+
+class LeaveGameMessage(Message):
+    """Message sent by a client when leaving the game."""
+
+    def __init__(self):
+        data_struct = DATA_STRUCTS[MessageType.LEAVE_GAME]
+        data = HEADER_STRUCT.pack(MessageType.LEAVE_GAME)
+        super().__init__(data, data_struct)
+
 class Protocol:
     """Helpers for creating and sending protocol messages."""
 
@@ -168,11 +191,19 @@ class Protocol:
         return PlayerStateUpdateMessage(name, x, y, r, g, b)
 
     @staticmethod
+    def heartbeat() -> HeartbeatMessage:
+        return HeartbeatMessage()
+
+    @staticmethod
+    def leave_game() -> LeaveGameMessage:
+        return LeaveGameMessage()
+
+    @staticmethod
     def send_message(connection, message: Message) -> None:
         if not isinstance(message, Message):
             raise TypeError("message must be a Message")
 
-        connection.sendall(message.pack())
+        connection.send(message.pack())
 
     @staticmethod
     def receive_message(connection) -> Message:
@@ -200,14 +231,67 @@ class Protocol:
         if message_type is MessageType.PLAYER_STATE_UPDATE:
             name, x, y, r, g, b = data_struct.unpack(payload)
             return PlayerStateUpdateMessage(name, x, y, r, g, b)
+        if message_type is MessageType.HEARTBEAT:
+            return HeartbeatMessage()
+        if message_type is MessageType.LEAVE_GAME:
+            return LeaveGameMessage()
         return Message(header + payload, data_struct)
 
     @staticmethod
     def _receive_exact(connection, size: int) -> bytes:
         data = bytearray()
         while len(data) < size:
-            chunk = connection.recv(size - len(data))
+            chunk = connection.receive(size - len(data))
             if not chunk:
                 raise ConnectionError("connection closed before receiving a message")
             data.extend(chunk)
         return bytes(data)
+
+class Connection:
+    """Class that encapsulates a socket and its connection to an address."""
+
+    def __init__(self, sock: socket, address=None):
+        if not isinstance(sock, socket):
+            raise TypeError("sock must be a socket")
+
+        self.sock = sock
+        self.address = address
+        self._pending = bytearray()
+
+    @property
+    def is_tcp(self) -> bool:
+        return self.sock.type & 0xF == SOCK_STREAM
+
+    def send(self, data: bytes) -> None:
+        if self.is_tcp:
+            self.sock.sendall(data)
+            return
+
+        if self.address is None:
+            raise ValueError("UDP connection has no destination address")
+        self.sock.sendto(data, self.address)
+
+    def receive(self, size: int) -> bytes:
+        if size <= 0:
+            return b""
+
+        if self._pending:
+            data = bytes(self._pending[:size])
+            del self._pending[:size]
+            return data
+
+        if self.is_tcp:
+            return self.sock.recv(size)
+
+        data, address = self.sock.recvfrom(65535)
+        self.address = address
+        self._pending.extend(data)
+        return self.receive(size)
+
+    def setblocking(self, flag: bool) -> None:
+        self.sock.setblocking(flag)
+
+    def close(self) -> None:
+        self.sock.close()
+
+    
