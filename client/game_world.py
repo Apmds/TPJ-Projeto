@@ -1,5 +1,7 @@
 from random import randint
 
+import pygame
+
 from common.protocol import Message, MessageType
 from client.event_manager import Event, EventManager, EventType, EventKeys
 from player.controller import PlayerController
@@ -25,7 +27,7 @@ class GameWorld:
         self.props = self.prop_manager.props
 
     def get_nearest_prop(self) -> Prop | None:
-        return self.prop_manager.find_nearest(self.player.pos)
+        return self.prop_manager.find_nearest(self.player.position)
 
     def handle_keydown(self, event: Event) -> bool:
         if EventManager.get_instance().keyboard_captured:
@@ -62,7 +64,7 @@ class GameWorld:
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
             name = message.name.rstrip(bytes(1)).decode("utf-8", errors="replace")
             player = self.players.setdefault(name, Player())
-            player.pos.update(*message.position)
+            player.position = pygame.Vector2(*message.position)
             player.color = message.color
 
     def draw(self, display, local_player_name: str) -> None:
@@ -75,4 +77,4 @@ class GameWorld:
         if self.morphed_prop is None:
             self.player.draw(display)
         else:
-            self.morphed_prop.draw_at(display, self.player.pos)
+            self.morphed_prop.draw_at(display, self.player.position)
