@@ -12,6 +12,13 @@ class MessageType(IntEnum):
     PLAYER_LIST_UPDATE = 4
     HEARTBEAT = 5
     LEAVE_GAME = 6
+    READY_STATE = 7
+    PLAYER_ROLE_ASSIGN = 8
+
+
+class PlayerRole(IntEnum):
+    HIDER = 0
+    SEEKER = 1
 
 
 class RegisterResponseCode(IntEnum):
@@ -29,6 +36,7 @@ DATA_STRUCTS = {
     MessageType.PLAYER_STATE_UPDATE: PLAYER_DATA_STRUCT,
     MessageType.HEARTBEAT: Struct("<"),
     MessageType.LEAVE_GAME: Struct("<"),
+    MessageType.READY_STATE: Struct("<?"),
 }
 
 
@@ -87,13 +95,59 @@ class RegisterResponse(Message):
             self.response_code = response_code
 
 class PlayerRoleAssignMessage(Message):
-    """Message sent by the server to assign a role (hider or seeker) to a player."""
+    """Message sent by the server to assign roles to all players."""
 
-class StartGameMessage(Message):
-    """Message sent by the client to start the game."""
+    def __init__(self, roles):
+        if len(roles) > 0xFFFF:
+            raise ValueError("too many players")
 
-class StartGameResponse(Message):
-    """Response to StartGameMessage."""
+        encoded_roles = []
+        for name, role in roles:
+            encoded_roles.append((PlayerListUpdateMessage._encode_player_name(name), PlayerRole(role).value))
+
+        data_struct = Struct("<H" + "16sB" * len(encoded_roles))
+        data = HEADER_STRUCT.pack(MessageType.PLAYER_ROLE_ASSIGN) + data_struct.pack(
+            len(encoded_roles), *(value for item in encoded_roles for value in item)
+        )
+        super().__init__(data, data_struct)
+        self.roles = {
+            name.rstrip(bytes(1)).decode("utf-8", errors="replace"): role
+            for name, role in encoded_roles
+        }
+
+    @classmethod
+    def from_bytes(cls, data: bytes):
+        if len(data) < HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size:
+            raise ValueError("invalid player role message size")
+
+        (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, HEADER_STRUCT.size)
+        expected_size = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size + count * 17
+        if len(data) != expected_size:
+            raise ValueError(
+                f"invalid player role message size: expected {expected_size} bytes, got {len(data)}"
+            )
+
+        offset = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size
+        roles = []
+        for index in range(count):
+            name_offset = offset + index * 17
+            name = PLAYER_NAME_STRUCT.unpack_from(data, name_offset)[0]
+            role = data[name_offset + 16]
+            roles.append((name, role))
+        return cls(roles)
+
+
+class ReadyStateMessage(Message):
+    """Message sent by a client to set its ready status."""
+
+    def __init__(self, ready: bool):
+        if not isinstance(ready, bool):
+            raise TypeError("ready must be bool")
+
+        data_struct = DATA_STRUCTS[MessageType.READY_STATE]
+        data = HEADER_STRUCT.pack(MessageType.READY_STATE) + data_struct.pack(ready)
+        super().__init__(data, data_struct)
+        self.ready = ready
 
 class PlayerListUpdateMessage(Message):
     """Message sent by the server to update the list of players."""
@@ -103,14 +157,23 @@ class PlayerListUpdateMessage(Message):
         if len(players) > 0xFFFF:
             raise ValueError("too many players")
 
-        encoded_players = [self._encode_player_name(player) for player in players]
-        data_struct = Struct("<H" + "16s" * len(encoded_players))
+        encoded_players = []
+        for player in players:
+            if isinstance(player, tuple):
+                name, ready = player
+            else:
+                name, ready = player, False
+            encoded_players.append((self._encode_player_name(name), bool(ready)))
+
+        data_struct = Struct("<H" + "16s?" * len(encoded_players))
         data = HEADER_STRUCT.pack(MessageType.PLAYER_LIST_UPDATE) + data_struct.pack(
-            len(encoded_players), *encoded_players
+            len(encoded_players), *(value for item in encoded_players for value in item)
         )
         super().__init__(data, data_struct)
-        self.players = [name.rstrip(bytes(1)).decode("utf-8", errors="replace")
-                        for name in encoded_players]
+        self.players = [
+            (name.rstrip(bytes(1)).decode("utf-8", errors="replace"), ready)
+            for name, ready in encoded_players
+        ]
 
     @staticmethod
     def _encode_player_name(player) -> bytes:
@@ -126,18 +189,20 @@ class PlayerListUpdateMessage(Message):
             raise ValueError("invalid player list message size")
 
         (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, HEADER_STRUCT.size)
-        expected_size = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size + count * PLAYER_NAME_STRUCT.size
+        expected_size = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size + count * 17
         if len(data) != expected_size:
             raise ValueError(
                 f"invalid player list message size: expected {expected_size} bytes, got {len(data)}"
             )
 
-        names_offset = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size
-        names = [
-            PLAYER_NAME_STRUCT.unpack_from(data, names_offset + index * PLAYER_NAME_STRUCT.size)[0]
-            for index in range(count)
-        ]
-        return cls(names)
+        players_offset = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size
+        players = []
+        for index in range(count):
+            offset = players_offset + index * 17
+            name = PLAYER_NAME_STRUCT.unpack_from(data, offset)[0]
+            ready = bool(data[offset + 16])
+            players.append((name, ready))
+        return cls(players)
 
 class PlayerStateUpdateMessage(Message):
     """Message sent by the client or server to update the state of a set of players."""
@@ -187,6 +252,14 @@ class Protocol:
         return PlayerListUpdateMessage(players)
 
     @staticmethod
+    def ready_state(ready: bool) -> ReadyStateMessage:
+        return ReadyStateMessage(ready)
+
+    @staticmethod
+    def player_role_assign(roles) -> PlayerRoleAssignMessage:
+        return PlayerRoleAssignMessage(roles)
+
+    @staticmethod
     def player_state_update(name, x, y, r, g, b) -> PlayerStateUpdateMessage:
         return PlayerStateUpdateMessage(name, x, y, r, g, b)
 
@@ -221,13 +294,22 @@ class Protocol:
         if message_type is MessageType.PLAYER_LIST_UPDATE:
             count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
             (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
-            payload = Protocol._receive_exact(connection, count * PLAYER_NAME_STRUCT.size)
+            payload = Protocol._receive_exact(connection, count * 17)
             return PlayerListUpdateMessage.from_bytes(header + count_data + payload)
+
+        if message_type is MessageType.PLAYER_ROLE_ASSIGN:
+            count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
+            (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
+            payload = Protocol._receive_exact(connection, count * 17)
+            return PlayerRoleAssignMessage.from_bytes(header + count_data + payload)
 
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
 
         payload = Protocol._receive_exact(connection, data_struct.size)
+        if message_type is MessageType.READY_STATE:
+            (ready,) = data_struct.unpack(payload)
+            return ReadyStateMessage(ready)
         if message_type is MessageType.PLAYER_STATE_UPDATE:
             name, x, y, r, g, b = data_struct.unpack(payload)
             return PlayerStateUpdateMessage(name, x, y, r, g, b)
