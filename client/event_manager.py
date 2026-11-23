@@ -8,9 +8,13 @@ import pygame
 class EventType:
     QUIT = pygame.QUIT
     KEYDOWN = pygame.KEYDOWN
+    TEXTINPUT = pygame.TEXTINPUT
+    MOUSEBUTTONDOWN = pygame.MOUSEBUTTONDOWN
     BUTTON_CLICK = pygame.event.custom_type()
+    TEXTBOX_SUBMIT = pygame.event.custom_type()
     MESSAGE_RECEIVED = pygame.event.custom_type()
     CONNECTION_FAILED = pygame.event.custom_type()
+    GAME_STARTED = pygame.event.custom_type()
 
 class EventKeys:
     UP = pygame.K_UP
@@ -54,6 +58,18 @@ class EventManager:
 
         self.event_types = []
         self.handlers = {}
+        self.keyboard_owner = None
+
+    @property
+    def keyboard_captured(self) -> bool:
+        return self.keyboard_owner is not None
+
+    def capture_keyboard(self, owner: object) -> None:
+        self.keyboard_owner = owner
+
+    def release_keyboard(self, owner: object) -> None:
+        if self.keyboard_owner is owner:
+            self.keyboard_owner = None
 
     def custom_event_type(self) -> int:
         new_type = pygame.event.custom_type()
@@ -73,12 +89,24 @@ class EventManager:
     def post(self, event: Event) -> bool:
         return pygame.event.post(pygame.Event(event.type, event.dict))
 
-    def register_handler(self, type: int, handler: Callable[[Event], None]) -> None:
+    def register_handler(
+        self, type: int, handler: Callable[[Event], bool | None], priority: int = 0
+    ) -> None:
         self.handlers.setdefault(type, [])
-        self.handlers[type].append(handler)
+        self.handlers[type].append((priority, handler))
+        self.handlers[type].sort(key=lambda registered_handler: registered_handler[0], reverse=True)
+
+    def unregister_handler(self, type: int, handler: Callable[[Event], bool | None]) -> None:
+        handlers = self.handlers.get(type, [])
+        self.handlers[type] = [
+            registered_handler
+            for registered_handler in handlers
+            if registered_handler[1] != handler
+        ]
 
     def handle_events(self) -> None:
         for event in self.get_events():
-            for handler in self.handlers.get(event.type, []):
-                handler(event)
+            for _, handler in self.handlers.get(event.type, []):
+                if handler(event):
+                    break
     

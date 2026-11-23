@@ -1,5 +1,6 @@
 from menus.main_menu import MainMenu
 from menus.game_menu import GameMenu
+from menus.waiting_menu import WaitingMenu
 import pygame
 from client.event_manager import Event, EventManager, EventType
 
@@ -15,6 +16,7 @@ class Game:
         self.event_manager.register_handler(
             EventType.CONNECTION_FAILED, self.handle_connection_failed
         )
+        self.event_manager.register_handler(EventType.GAME_STARTED, self.handle_game_started)
 
         self.current_menu = MainMenu()
 
@@ -32,6 +34,7 @@ class Game:
             self.clock.tick(60)
 
     def change_menu(self, menu):
+        self.current_menu.close()
         self.current_menu = menu
 
     def update(self):
@@ -41,24 +44,42 @@ class Game:
         self.current_menu.draw(self.screen)
 
     def handle_quit(self, event: Event) -> None:
+        if isinstance(self.current_menu, (GameMenu, WaitingMenu)):
+            self.current_menu.leave()
         self.running = False
 
     def handle_connection_failed(self, event: Event) -> None:
-        if isinstance(self.current_menu, GameMenu):
+        if isinstance(self.current_menu, (GameMenu, WaitingMenu)):
             self.current_menu.disconnect()
         self.change_menu(MainMenu())
+
+    def handle_game_started(self, event: Event) -> None:
+        if not isinstance(self.current_menu, WaitingMenu):
+            return
+
+        role = event.get("role")
+        network = self.current_menu.transfer_network()
+        player_name = self.current_menu.player_name.decode("utf-8", errors="replace")
+        self.change_menu(GameMenu(player_name, role, network))
 
     def handle_button_click(self, event: Event) -> None:
         button = event.get("button")
         if button is None:
             return
+
+        active_buttons = getattr(self.current_menu, "buttons", ())
+        if button not in active_buttons:
+            return
         
         if button.text == "Quit":
             self.running = False
         if button.text == "Play":
-            self.change_menu(GameMenu(self.player_name))
+            self.change_menu(WaitingMenu(self.player_name))
+        if button.text == "Ready":
+            if isinstance(self.current_menu, WaitingMenu):
+                self.current_menu.set_ready()
         if button.text == "Back":
-            if isinstance(self.current_menu, GameMenu):
-                self.current_menu.disconnect()
+            if isinstance(self.current_menu, (GameMenu, WaitingMenu)):
+                self.current_menu.leave()
             self.change_menu(MainMenu())
 

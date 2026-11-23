@@ -1,5 +1,7 @@
 import pygame
 
+from client.event_manager import EventManager
+
 class PlayerController:
     BINDINGS = {
         pygame.K_w: (0, -1),  pygame.K_UP: (0, -1),
@@ -12,6 +14,10 @@ class PlayerController:
         self.actor = actor
 
     def update(self):
+        if EventManager.get_instance().keyboard_captured:
+            self.actor.move_dir = pygame.Vector2()
+            return
+
         pressed = pygame.key.get_pressed()
         direction = pygame.Vector2()
         for key, (dx, dy) in self.BINDINGS.items():

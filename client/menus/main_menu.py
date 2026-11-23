@@ -23,3 +23,6 @@ class MainMenu(Menu):
     def update(self):
         for button in self.buttons:
             button.update()
+
+    def close(self):
+        pass

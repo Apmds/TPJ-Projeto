@@ -1,8 +1,10 @@
 import socket
 import selectors
 import logging
+import time
+import random
 
-from common.protocol import MessageType, Protocol, RegisterResponseCode
+from common.protocol import Connection, MessageType, Protocol, RegisterResponseCode, PlayerRole
 from player_data import PlayerData
 
 logging.basicConfig(
@@ -19,24 +21,27 @@ class Server:
         self.port = 50007
 
         self.selector = selectors.DefaultSelector()
-        self.players: dict[socket.socket, PlayerData] = {}
-        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.players: dict[Connection, PlayerData] = {}
+        self.connections: dict[tuple[str, int], Connection] = {}
+        self.last_activity: dict[Connection, float] = {}
+        self.client_timeout = 5.0
+        self.connection = Connection(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        self.connection.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
-        self.socket.bind((self.host, self.port))
-        self.socket.listen(1)
-        self.socket.setblocking(False)
-        self.selector.register(self.socket, selectors.EVENT_READ, self.accept)
+        self.connection.sock.bind((self.host, self.port))
+        self.connection.setblocking(False)
+        self.selector.register(self.connection.sock, selectors.EVENT_READ, self.read)
 
         logging.debug("Server ready")
 
     def run(self):
         """Loop indefinetely."""
         while True:
-            events = self.selector.select()
+            events = self.selector.select(timeout=1.0)
             for key, mask in events:
                 callback = key.data
                 callback(key.fileobj, mask)
+            self.remove_timed_out_clients()
 
     def accept(self, sock : socket.socket, mask):
         '''Called when the server accepts a socket.'''
@@ -46,22 +51,26 @@ class Server:
         logging.debug(f'{addr} connected.')
         self.selector.register(conn, selectors.EVENT_READ, self.read)
 
-    def read(self, conn : socket.socket, mask):
+    def read(self, sock: socket, mask):
         '''Called when a socket has sent a message to the server.'''
         try:
-            message = Protocol.receive_message(conn)
+            message = Protocol.receive_message(self.connection)
+            conn = self.connections.setdefault(
+                self.connection.address,
+                Connection(sock, self.connection.address),
+            )
+            self.last_activity[conn] = time.monotonic()
         except (ConnectionError, ValueError, BlockingIOError) as error:
             try:
-                peer = conn.getpeername()
+                peer = self.connection.address or "unknown client"
             except OSError:
                 peer = "disconnected client"
             logging.debug(f"Invalid message from {peer}: {error}")
-            self.removeConn(conn)
             return
 
         self.handle_message(conn, message)
 
-    def handle_message(self, conn: socket.socket, message) -> None:
+    def handle_message(self, conn: Connection, message) -> None:
         '''Handle a validated protocol message.'''
         if message.message_type is MessageType.REGISTER:
             request_id, name = message.data
@@ -79,9 +88,27 @@ class Server:
                 self.send_player_list()
             return
 
+        if message.message_type is MessageType.HEARTBEAT:
+            Protocol.send_message(conn, Protocol.heartbeat())
+            return
+
+        if message.message_type is MessageType.LEAVE_GAME:
+            self.removeConn(conn)
+            return
+
+        if message.message_type is MessageType.READY_STATE:
+            player = self.players.get(conn)
+            if player is not None:
+                player.ready = message.ready
+                self.send_player_list()
+                if player.ready:
+                    self.assign_roles_if_ready()
+            return
+
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
             data = PlayerData.fromPlayerStateUpdateMessage(message)
             if data.name in self.get_player_names():
+                data.ready = self.players[conn].ready
                 self.players[conn] = data
                 self.update_players_state(conn, data)
             else:
@@ -100,7 +127,7 @@ class Server:
     def create_default_player_data(self, name) -> PlayerData:
         return PlayerData(name, 0, 0, 0, 0, 0)
 
-    def update_players_state(self, sender: socket.socket, player: PlayerData):
+    def update_players_state(self, sender: Connection, player: PlayerData):
         """Broadcast a player's latest state to every other registered client."""
         message = player.asPlayerStateUpdateMessage()
         for conn in self.players:
@@ -108,26 +135,43 @@ class Server:
                 Protocol.send_message(conn, message)
 
     def send_player_list(self) -> None:
-        """Sends the player list to all players"""
+        """Sends the player names and ready statuses to all players."""
 
-        player_list = self.get_player_names()
+        player_list = [(player.name, player.ready) for player in self.players.values()]
         message = Protocol.player_list_update(player_list)
         for conn in self.players:
             Protocol.send_message(conn, message)
 
-    def removeConn(self, conn : socket.socket):
+    def assign_roles_if_ready(self) -> None:
+        if not self.players or not all(player.ready for player in self.players.values()):
+            return
+
+        sockets = list(self.players)
+        seeker_index = random.randrange(len(sockets))
+        roles = []
+        for index, conn in enumerate(sockets):
+            role = PlayerRole.SEEKER if index == seeker_index else PlayerRole.HIDER
+            roles.append((self.players[conn].name, role))
+
+        message = Protocol.player_role_assign(roles)
+        for conn in sockets:
+            Protocol.send_message(conn, message)
+
+    def removeConn(self, conn: Connection):
         '''Remove the connection from the server.'''
         try:
-            peer = conn.getpeername()
+            peer = conn.address
         except OSError:
             peer = "disconnected client"
         logging.debug(f"Closing {peer}")
         removed_player = self.players.pop(conn, None)
-        try:
-            self.selector.unregister(conn)
-        except (KeyError, OSError):
-            pass
-
-        conn.close()
+        self.last_activity.pop(conn, None)
+        self.connections.pop(conn.address, None)
         if removed_player is not None:
             self.send_player_list()
+
+    def remove_timed_out_clients(self) -> None:
+        deadline = time.monotonic() - self.client_timeout
+        for conn, last_activity in list(self.last_activity.items()):
+            if last_activity < deadline:
+                self.removeConn(conn)
