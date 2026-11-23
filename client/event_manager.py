@@ -26,6 +26,13 @@ class EventKeys:
     S = pygame.K_s
     A = pygame.K_a
     D = pygame.K_d
+    E = pygame.K_e
+
+    BACKSPACE = pygame.K_BACKSPACE
+    DELETE = pygame.K_DELETE
+    HOME = pygame.K_HOME
+    END = pygame.K_END
+    RETURN = pygame.K_RETURN
 
 class Event:
     def __init__(self, type: int, data: dict[str, Any] | None = None):

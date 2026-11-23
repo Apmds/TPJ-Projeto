@@ -1,9 +1,7 @@
 from random import randint
 
-import pygame
-
 from common.protocol import Message, MessageType
-from client.event_manager import Event, EventManager, EventType
+from client.event_manager import Event, EventManager, EventType, EventKeys
 from player.controller import PlayerController
 from player.player import Player
 from props.prop import Prop
@@ -33,7 +31,7 @@ class GameWorld:
         if EventManager.get_instance().keyboard_captured:
             return False
 
-        if event.get("key") == pygame.K_e:
+        if event.get("key") == EventKeys.E:
             self.toggle_morph()
             return True
 

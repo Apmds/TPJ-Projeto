@@ -1,13 +1,13 @@
 import pygame
 
-from client.event_manager import EventManager
+from client.event_manager import EventManager, EventKeys
 
 class PlayerController:
     BINDINGS = {
-        pygame.K_w: (0, -1),  pygame.K_UP: (0, -1),
-        pygame.K_s: (0, 1),   pygame.K_DOWN: (0, 1),
-        pygame.K_a: (-1, 0),  pygame.K_LEFT: (-1, 0),
-        pygame.K_d: (1, 0),   pygame.K_RIGHT: (1, 0),
+        EventKeys.W: (0, -1),  EventKeys.UP: (0, -1),
+        EventKeys.S: (0, 1),   EventKeys.DOWN: (0, 1),
+        EventKeys.A: (-1, 0),  EventKeys.LEFT: (-1, 0),
+        EventKeys.D: (1, 0),   EventKeys.RIGHT: (1, 0),
     }
 
     def __init__(self, actor):
