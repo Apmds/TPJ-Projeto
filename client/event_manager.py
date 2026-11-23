@@ -14,6 +14,7 @@ class EventType:
     TEXTBOX_SUBMIT = pygame.event.custom_type()
     MESSAGE_RECEIVED = pygame.event.custom_type()
     CONNECTION_FAILED = pygame.event.custom_type()
+    GAME_STARTED = pygame.event.custom_type()
 
 class EventKeys:
     UP = pygame.K_UP

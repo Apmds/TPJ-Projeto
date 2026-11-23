@@ -20,6 +20,7 @@ class NetworkClient:
         self.last_heartbeat_sent = time.monotonic()
         self.last_heartbeat_response = time.monotonic()
         self.registered = False
+        self.ready = False
 
         self.connection = Connection(
             socket.socket(socket.AF_INET, socket.SOCK_DGRAM), (host, port)
@@ -30,7 +31,15 @@ class NetworkClient:
             self.connection, Protocol.register(self.player_name, self.request_id)
         )
 
-    def update(self, player) -> list[Message]:
+    def set_ready(self, ready: bool = True) -> None:
+        if self.connection is None or not self.registered:
+            return
+        if not isinstance(ready, bool):
+            raise TypeError("ready must be bool")
+        Protocol.send_message(self.connection, Protocol.ready_state(ready))
+        self.ready = ready
+
+    def update(self, player=None) -> list[Message]:
         if self.connection is None:
             return []
 
@@ -42,15 +51,16 @@ class NetworkClient:
         if now - self.last_heartbeat_response >= self.heartbeat_timeout:
             raise ConnectionError("game server heartbeat timed out")
 
-        Protocol.send_message(
-            self.connection,
-            Protocol.player_state_update(
-                self.player_name,
-                player.pos.x,
-                player.pos.y,
-                *player.color,
-            ),
-        )
+        if player is not None:
+            Protocol.send_message(
+                self.connection,
+                Protocol.player_state_update(
+                    self.player_name,
+                    player.pos.x,
+                    player.pos.y,
+                    *player.color,
+                ),
+            )
 
         return self._receive_messages()
 
@@ -92,6 +102,8 @@ class NetworkClient:
     def leave(self) -> None:
         if self.connection is not None:
             try:
+                if self.registered:
+                    Protocol.send_message(self.connection, Protocol.ready_state(False))
                 Protocol.send_message(self.connection, Protocol.leave_game())
             except OSError:
                 pass

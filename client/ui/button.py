@@ -59,6 +59,8 @@ class Button:
             "mouse_leave_held": Transition(self.held_down_state, self.normal_state),
         }
         self.fsm = FSM(states, transitions)
+        self._pressed_inside = False
+        self._was_pressed = False
 
     @property
     def hover(self) -> bool:
@@ -85,19 +87,35 @@ class Button:
         is_pressed = pygame.mouse.get_pressed()[0]
 
         event = None
-        if self.fsm.current == self.normal_state:
-            if is_hover:
-                event = "mouse_down_enter" if is_pressed else "mouse_enter"
-        elif self.fsm.current == self.hover_state:
-            if not is_hover:
-                event = "mouse_leave"
-            elif is_pressed:
-                event = "mouse_down"
-        elif self.fsm.current == self.held_down_state:
-            if not is_hover:
-                event = "mouse_leave_held"
-            elif not is_pressed:
-                self.event_manager.post(Event(EventType.BUTTON_CLICK, {"button": self}))
+
+        if is_pressed:
+            if not self._was_pressed and is_hover:
+                self._pressed_inside = True
+
+            if self.fsm.current == self.normal_state:
+                if is_hover:
+                    event = "mouse_down_enter"
+            elif self.fsm.current == self.hover_state:
+                if not is_hover:
+                    event = "mouse_leave"
+                else:
+                    event = "mouse_down"
+            elif self.fsm.current == self.held_down_state:
+                if not is_hover:
+                    self._pressed_inside = False
+                    event = "mouse_leave_held"
+        else:
+            if self.fsm.current == self.held_down_state:
+                if self._pressed_inside and is_hover:
+                    self.event_manager.post(Event(EventType.BUTTON_CLICK, {"button": self}))
+                self._pressed_inside = False
                 event = "mouse_up"
+            elif self.fsm.current == self.hover_state:
+                if not is_hover:
+                    event = "mouse_leave"
+            elif self.fsm.current == self.normal_state:
+                if is_hover:
+                    event = "mouse_enter"
 
         self.fsm.update(event, self)
+        self._was_pressed = is_pressed

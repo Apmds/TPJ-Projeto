@@ -2,8 +2,9 @@ import socket
 import selectors
 import logging
 import time
+import random
 
-from common.protocol import Connection, MessageType, Protocol, RegisterResponseCode
+from common.protocol import Connection, MessageType, Protocol, RegisterResponseCode, PlayerRole
 from player_data import PlayerData
 
 logging.basicConfig(
@@ -95,9 +96,19 @@ class Server:
             self.removeConn(conn)
             return
 
+        if message.message_type is MessageType.READY_STATE:
+            player = self.players.get(conn)
+            if player is not None:
+                player.ready = message.ready
+                self.send_player_list()
+                if player.ready:
+                    self.assign_roles_if_ready()
+            return
+
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
             data = PlayerData.fromPlayerStateUpdateMessage(message)
             if data.name in self.get_player_names():
+                data.ready = self.players[conn].ready
                 self.players[conn] = data
                 self.update_players_state(conn, data)
             else:
@@ -124,11 +135,26 @@ class Server:
                 Protocol.send_message(conn, message)
 
     def send_player_list(self) -> None:
-        """Sends the player list to all players"""
+        """Sends the player names and ready statuses to all players."""
 
-        player_list = self.get_player_names()
+        player_list = [(player.name, player.ready) for player in self.players.values()]
         message = Protocol.player_list_update(player_list)
         for conn in self.players:
+            Protocol.send_message(conn, message)
+
+    def assign_roles_if_ready(self) -> None:
+        if not self.players or not all(player.ready for player in self.players.values()):
+            return
+
+        sockets = list(self.players)
+        seeker_index = random.randrange(len(sockets))
+        roles = []
+        for index, conn in enumerate(sockets):
+            role = PlayerRole.SEEKER if index == seeker_index else PlayerRole.HIDER
+            roles.append((self.players[conn].name, role))
+
+        message = Protocol.player_role_assign(roles)
+        for conn in sockets:
             Protocol.send_message(conn, message)
 
     def removeConn(self, conn: Connection):

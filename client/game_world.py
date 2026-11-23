@@ -24,7 +24,8 @@ class GameWorld:
     def handle_message(self, message: Message) -> None:
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
             self.players = {
-                name: self.players.get(name, Player()) for name in message.players
+                name: self.players.get(name, Player())
+                for name, ready in message.players
             }
             return
 

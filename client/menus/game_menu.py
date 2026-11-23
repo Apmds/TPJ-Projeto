@@ -6,13 +6,16 @@ from ui.button import Button
 from ui.text_box import TextBox
 import pygame
 
+from common.protocol import PlayerRole
+
 class GameMenu(Menu):
-    def __init__(self, player_name="Player"):
+    def __init__(self, player_name="Player", role=None, network=None):
         self.title_font = pygame.font.Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.event_manager = EventManager.get_instance()
         self.world = GameWorld()
-        self.network = NetworkClient(self.player_name)
+        self.role = role
+        self.network = network if network is not None else NetworkClient(self.player_name)
 
         self.buttons = [
             Button(pygame.color.Color(0, 255, 0), "Back", pygame.Vector2(20, 20), pygame.Vector2(50, 30))
@@ -23,11 +26,12 @@ class GameMenu(Menu):
         title_surf = self.title_font.render("This is the game", antialias=True, color=pygame.color.Color(255, 0, 0))
         display.blit(title_surf, (1280/2, 720/2))
 
-        for index, name in enumerate(self.world.players):
-            player_surf = self.title_font.render(
-                name, antialias=True, color=pygame.color.Color(255, 255, 255)
-            )
-            display.blit(player_surf, (20, 100 + index * 40))
+        try:
+            role_name = PlayerRole(self.role).name.title()
+        except (TypeError, ValueError):
+            role_name = str(self.role)
+        role_surf = self.title_font.render(f"Role: {role_name}", True, pygame.Color(255, 255, 255))
+        display.blit(role_surf, (1280/2 - 50, 100))
 
         self.world.draw(display, self.player_name.decode("utf-8"))
 
@@ -59,4 +63,4 @@ class GameMenu(Menu):
         self.event_manager.post(Event(EventType.CONNECTION_FAILED))
 
     def close(self) -> None:
-        pass
+        self.leave()
