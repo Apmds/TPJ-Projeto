@@ -5,7 +5,7 @@ import time
 import random
 
 from common.protocol import Connection, MessageType, Protocol, RegisterResponseCode, PlayerRole
-from player_data import PlayerData
+from common.player_data import PlayerData
 
 logging.basicConfig(
     level=logging.DEBUG,

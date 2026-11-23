@@ -20,7 +20,6 @@ class GameWorld:
             randint(0, 255),
         )
         self.players: dict[str, Player] = {}
-        self.morphed_prop: Prop | None = None
         self.controller = PlayerController(self.player)
         self.prop_manager = PropManager(count=12, interaction_range=70)
         EventManager.get_instance().register_handler(EventType.KEYDOWN, self.handle_keydown)
@@ -40,13 +39,13 @@ class GameWorld:
         return False
 
     def toggle_morph(self) -> None:
-        if self.morphed_prop is not None:
-            self.morphed_prop = None
+        if self.player.morphed:
+            self.player.toggle_morph()
             return
 
         prop = self.get_nearest_prop()
         if prop is not None:
-            self.morphed_prop = prop
+            self.player.toggle_morph(prop)
 
     def update(self, dt: float) -> None:
         self.controller.update()
@@ -66,6 +65,8 @@ class GameWorld:
             player = self.players.setdefault(name, Player())
             player.position = pygame.Vector2(*message.position)
             player.color = message.color
+            player.morphed = message.morphed
+            player.morph_size = pygame.Vector2(message.morph_width, message.morph_height)
 
     def draw(self, display, local_player_name: str) -> None:
         self.prop_manager.draw(display)
@@ -74,7 +75,4 @@ class GameWorld:
             if name != local_player_name:
                 player.draw(display)
 
-        if self.morphed_prop is None:
-            self.player.draw(display)
-        else:
-            self.morphed_prop.draw_at(display, self.player.position)
+        self.player.draw(display)

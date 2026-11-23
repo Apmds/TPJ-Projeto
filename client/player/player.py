@@ -1,6 +1,6 @@
 import pygame
 
-from server.player_data import PlayerData
+from common.player_data import PlayerData
 
 
 class Player:
@@ -48,6 +48,56 @@ class Player:
         self._data.b = b
 
     @property
+    def morphed(self) -> bool:
+        return self._data.morphed
+
+    @morphed.setter
+    def morphed(self, morphed: bool) -> None:
+        if not isinstance(morphed, bool):
+            raise TypeError("morphed must be bool")
+        self._data.morphed = morphed
+
+    @property
+    def morph_size(self) -> pygame.Vector2:
+        return pygame.Vector2(self._data.morph_width, self._data.morph_height)
+
+    @morph_size.setter
+    def morph_size(self, size) -> None:
+        if size.x < 0 or size.y < 0:
+            raise ValueError("morph size cannot be negative")
+        self._data.morph_width = int(size.x)
+        self._data.morph_height = int(size.y)
+
+    def toggle_morph(self, prop=None) -> None:
+        if self.morphed:
+            self.morphed = False
+            self._data.morph_width = 0
+            self._data.morph_height = 0
+            return
+
+        if prop is None:
+            return
+
+        self.morph_size = prop.size
+        self.morphed = True
+
+    def draw(self, surface):
+        if self.morphed:
+            pygame.draw.rect(
+                surface,
+                (180, 180, 180),
+                pygame.Rect(
+                    int(self.position.x - self._data.morph_width / 2),
+                    int(self.position.y - self._data.morph_height / 2),
+                    self._data.morph_width,
+                    self._data.morph_height,
+                ),
+            )
+            return
+
+        pygame.draw.circle(surface, self.color, self.position, self.radius)
+
+    @property
     def ready(self) -> bool:
         return self._data.ready
 
@@ -64,6 +114,3 @@ class Player:
             self.position += self.move_dir.normalize() * self.current_speed * dt
         else:
             self.current_speed = self.base_speed  # Reset speed when not moving
-
-    def draw(self, surface):
-        pygame.draw.circle(surface, self.color, self.position, self.radius)
