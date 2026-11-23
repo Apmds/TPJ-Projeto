@@ -2,11 +2,11 @@ from client.event_manager import Event, EventManager, EventType
 from client.game_world import GameWorld
 from client.network_client import NetworkClient
 from .menu import Menu
-from ui.button import Button
-from ui.text_box import TextBox
+from client.ui.button import Button
+from client.ui.text_box import TextBox
 import pygame
 
-from common.protocol import PlayerRole
+from common.messages import PlayerRole
 
 class GameMenu(Menu):
     def __init__(self, player_name="Player", role=None, network=None):

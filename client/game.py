@@ -1,6 +1,6 @@
-from menus.main_menu import MainMenu
-from menus.game_menu import GameMenu
-from menus.waiting_menu import WaitingMenu
+from client.menus.main_menu import MainMenu
+from client.menus.game_menu import GameMenu
+from client.menus.waiting_menu import WaitingMenu
 import pygame
 from client.event_manager import Event, EventManager, EventType
 

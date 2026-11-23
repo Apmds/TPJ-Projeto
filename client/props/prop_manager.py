@@ -2,7 +2,7 @@ from random import randint
 
 import pygame
 
-from props.prop import Prop
+from client.props.prop import Prop
 
 
 class PropManager:

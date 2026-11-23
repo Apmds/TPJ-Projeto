@@ -1,10 +1,10 @@
 import pygame
 
-from common.protocol import MessageType
+from common.messages import MessageType
 from client.event_manager import Event, EventManager, EventType
 from client.network_client import NetworkClient
 from .menu import Menu
-from ui.button import Button
+from client.ui.button import Button
 
 
 class WaitingMenu(Menu):

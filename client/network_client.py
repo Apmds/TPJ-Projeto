@@ -2,14 +2,8 @@ import select
 import socket
 import time
 
-from common.protocol import (
-    Connection,
-    Message,
-    MessageType,
-    Protocol,
-    RegisterResponseCode,
-)
-
+from common.protocol import Connection, Protocol
+from common.messages import Message, MessageType, RegisterResponseCode
 
 class NetworkClient:
     def __init__(self, player_name: bytes, host="127.0.0.1", port=50007):

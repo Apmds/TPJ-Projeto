@@ -4,7 +4,8 @@ import logging
 import time
 import random
 
-from common.protocol import Connection, MessageType, Protocol, RegisterResponseCode, PlayerRole
+from common.protocol import Connection, Protocol
+from common.messages import MessageType, RegisterResponseCode, PlayerRole
 from common.player_data import PlayerData
 
 logging.basicConfig(

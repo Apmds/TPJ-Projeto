@@ -1,4 +1,5 @@
-from common.protocol import PlayerStateUpdateMessage, Protocol
+from common.protocol import Protocol
+from common.messages import PlayerStateUpdateMessage
 
 class PlayerData:
     def __init__(

@@ -2,12 +2,12 @@ from random import randint
 
 import pygame
 
-from common.protocol import Message, MessageType
+from common.messages import Message, MessageType
 from client.event_manager import Event, EventManager, EventType, EventKeys
-from player.controller import PlayerController
-from player.player import Player
-from props.prop import Prop
-from props.prop_manager import PropManager
+from client.player.controller import PlayerController
+from client.player.player import Player
+from client.props.prop import Prop
+from client.props.prop_manager import PropManager
 
 
 class GameWorld:
