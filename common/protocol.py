@@ -28,7 +28,7 @@ class RegisterResponseCode(IntEnum):
 
 ARRAY_LENGTH_STRUCT = Struct("<H")
 PLAYER_NAME_STRUCT = Struct("<16s")
-PLAYER_DATA_STRUCT = Struct("<16sddBBB") # Name, x, y, color.r, color.g, color.b
+PLAYER_DATA_STRUCT = Struct("<16sddBBB?HH") # Name, position, RGB, morphed, morph size
 
 DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<H16s"),
@@ -207,16 +207,19 @@ class PlayerListUpdateMessage(Message):
 class PlayerStateUpdateMessage(Message):
     """Message sent by the client or server to update the state of a set of players."""
 
-    def __init__(self, name, x, y, r, g, b):
+    def __init__(self, name, x, y, r, g, b, morphed=False, morph_width=0, morph_height=0):
         data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
         data = HEADER_STRUCT.pack(MessageType.PLAYER_STATE_UPDATE) + data_struct.pack(
-            name, x, y, r, g, b
+            name, x, y, r, g, b, morphed, morph_width, morph_height
         )
         super().__init__(data, data_struct)
 
         self.name = name.rstrip(bytes(1)) if isinstance(name, bytes) else name
         self.position = (x, y)
         self.color = (r, g, b)
+        self.morphed = morphed
+        self.morph_width = morph_width
+        self.morph_height = morph_height
 
 
 class HeartbeatMessage(Message):
@@ -260,8 +263,20 @@ class Protocol:
         return PlayerRoleAssignMessage(roles)
 
     @staticmethod
-    def player_state_update(name, x, y, r, g, b) -> PlayerStateUpdateMessage:
-        return PlayerStateUpdateMessage(name, x, y, r, g, b)
+    def player_state_update(
+        name,
+        x,
+        y,
+        r,
+        g,
+        b,
+        morphed=False,
+        morph_width=0,
+        morph_height=0,
+    ) -> PlayerStateUpdateMessage:
+        return PlayerStateUpdateMessage(
+            name, x, y, r, g, b, morphed, morph_width, morph_height
+        )
 
     @staticmethod
     def heartbeat() -> HeartbeatMessage:
@@ -311,8 +326,18 @@ class Protocol:
             (ready,) = data_struct.unpack(payload)
             return ReadyStateMessage(ready)
         if message_type is MessageType.PLAYER_STATE_UPDATE:
-            name, x, y, r, g, b = data_struct.unpack(payload)
-            return PlayerStateUpdateMessage(name, x, y, r, g, b)
+            name, x, y, r, g, b, morphed, morph_width, morph_height = data_struct.unpack(payload)
+            return PlayerStateUpdateMessage(
+                name,
+                x,
+                y,
+                r,
+                g,
+                b,
+                morphed,
+                morph_width,
+                morph_height,
+            )
         if message_type is MessageType.HEARTBEAT:
             return HeartbeatMessage()
         if message_type is MessageType.LEAVE_GAME:

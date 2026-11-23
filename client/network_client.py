@@ -63,6 +63,9 @@ class NetworkClient:
                     r,
                     g,
                     b,
+                    player.morphed,
+                    int(player.morph_size.x),
+                    int(player.morph_size.y),
                 ),
             )
 
