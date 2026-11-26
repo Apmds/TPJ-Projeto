@@ -3,6 +3,7 @@ from random import randint
 import pygame
 
 from common.messages import Message, MessageType
+from common.prop_data import PropData
 from client.event_manager import Event, EventManager, EventType, EventKeys
 from client.player.controller import PlayerController
 from client.player.player import Player
@@ -21,8 +22,10 @@ class GameWorld:
         )
         self.players: dict[str, Player] = {}
         self.controller = PlayerController(self.player)
-        self.prop_manager = PropManager(count=12, interaction_range=70)
-        EventManager.get_instance().register_handler(EventType.KEYDOWN, self.handle_keydown)
+        self.prop_manager = PropManager(interaction_range=70)
+        self.event_manager = EventManager.get_instance()
+        self.event_manager.register_handler(EventType.KEYDOWN, self.handle_keydown)
+        self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
         self.props = self.prop_manager.props
 
     def get_nearest_prop(self) -> Prop | None:
@@ -52,13 +55,27 @@ class GameWorld:
         self.player.update(dt)
 
 
-    def handle_message(self, message: Message) -> None:
+    def handle_message_event(self, event: Event) -> bool:
+        message = event.get("message")
+        if message is None:
+            return False
+        return self.handle_message(message)
+
+    def handle_message(self, message: Message) -> bool:
+        if message.message_type is MessageType.MAP_LOAD:
+            props = [
+                PropData(prop_x, prop_y, prop_width, prop_height)
+                for prop_x, prop_y, prop_width, prop_height in message.props
+            ]
+            self.prop_manager.load_props(props)
+            return True
+
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
             self.players = {
                 name: self.players.get(name, Player())
                 for name, ready in message.players
             }
-            return
+            return True
 
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
             name = message.name.rstrip(bytes(1)).decode("utf-8", errors="replace")
@@ -67,6 +84,9 @@ class GameWorld:
             player.color = message.color
             player.morphed = message.morphed
             player.morph_size = pygame.Vector2(message.morph_width, message.morph_height)
+            return True
+
+        return False
 
     def draw(self, display, local_player_name: str) -> None:
         self.prop_manager.draw(display)
@@ -76,3 +96,7 @@ class GameWorld:
                 player.draw(display)
 
         self.player.draw(display)
+
+    def close(self) -> None:
+        self.event_manager.unregister_handler(EventType.KEYDOWN, self.handle_keydown)
+        self.event_manager.unregister_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)

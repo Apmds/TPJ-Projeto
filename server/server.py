@@ -7,6 +7,7 @@ import random
 from common.protocol import Connection, Protocol
 from common.messages import MessageType, RegisterResponseCode, PlayerRole
 from common.player_data import PlayerData
+from common.prop_data import PropData
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -26,6 +27,11 @@ class Server:
         self.connections: dict[tuple[str, int], Connection] = {}
         self.last_activity: dict[Connection, float] = {}
         self.client_timeout = 5.0
+        self.map_request_id = 1
+        self.props = [
+            PropData(random.randint(40, 1240), random.randint(40, 680), random.randint(12, 32), random.randint(12, 32))
+            for _ in range(12)
+        ]
         self.connection = Connection(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         self.connection.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
@@ -93,6 +99,11 @@ class Server:
             Protocol.send_message(conn, Protocol.heartbeat())
             return
 
+        if message.message_type is MessageType.MAP_LOAD_RESPONSE:
+            if message.request_id == self.map_request_id:
+                logging.debug(f"Map load acknowledged by {conn.address}")
+            return
+
         if message.message_type is MessageType.LEAVE_GAME:
             self.removeConn(conn)
             return
@@ -157,6 +168,7 @@ class Server:
         message = Protocol.player_role_assign(roles)
         for conn in sockets:
             Protocol.send_message(conn, message)
+            Protocol.send_message(conn, Protocol.map_load(self.props, self.map_request_id))
 
     def removeConn(self, conn: Connection):
         '''Remove the connection from the server.'''

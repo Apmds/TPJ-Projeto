@@ -6,18 +6,12 @@ from client.props.prop import Prop
 
 
 class PropManager:
-    def __init__(self, count=12, world_size=(1280, 720), interaction_range=70):
-        self.world_width, self.world_height = world_size
+    def __init__(self, interaction_range=70):
         self.interaction_range = interaction_range
-        self.props = [
-            Prop(
-                randint(40, self.world_width - 40),
-                randint(40, self.world_height - 40),
-                randint(12, 32),
-                randint(12, 32),
-            )
-            for _ in range(count)
-        ]
+        self.props = []
+
+    def load_props(self, props) -> None:
+        self.props = [Prop(prop.x, prop.y, prop.width, prop.height) for prop in props]
 
     def find_nearest(self, position: pygame.Vector2) -> Prop | None:
         nearest = None

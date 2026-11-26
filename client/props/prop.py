@@ -1,5 +1,7 @@
 import pygame
 
+from common.prop_data import PropData
+
 
 class Prop:
     """A rectangular map prop."""
@@ -8,8 +10,27 @@ class Prop:
         if width <= 0 or height <= 0:
             raise ValueError("prop dimensions must be greater than zero")
 
-        self.pos = pygame.Vector2(x, y)
-        self.size = pygame.Vector2(width, height)
+        self.data = PropData(x, y, width, height)
+
+    @property
+    def pos(self) -> pygame.Vector2:
+        return pygame.Vector2(self.data.x, self.data.y)
+
+    @pos.setter
+    def pos(self, position) -> None:
+        self.data.x = position.x
+        self.data.y = position.y
+
+    @property
+    def size(self) -> pygame.Vector2:
+        return pygame.Vector2(self.data.width, self.data.height)
+
+    @size.setter
+    def size(self, size) -> None:
+        if size.x <= 0 or size.y <= 0:
+            raise ValueError("prop dimensions must be greater than zero")
+        self.data.width = int(size.x)
+        self.data.height = int(size.y)
 
     @property
     def rect(self) -> pygame.Rect:

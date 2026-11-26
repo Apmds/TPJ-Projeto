@@ -11,12 +11,15 @@ class MessageType(IntEnum):
     LEAVE_GAME = 6
     READY_STATE = 7
     PLAYER_ROLE_ASSIGN = 8
+    MAP_LOAD = 9
+    MAP_LOAD_RESPONSE = 10
 
 HEADER_STRUCT = Struct("<B")
 
 ARRAY_LENGTH_STRUCT = Struct("<H")
 PLAYER_NAME_STRUCT = Struct("<16s")
 PLAYER_DATA_STRUCT = Struct("<16sddBBB?HH") # Name, position, RGB, morphed, morph size
+PROP_DATA_STRUCT = Struct("<ddHH") # x, y, width, height
 
 DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<H16s"),
@@ -25,6 +28,7 @@ DATA_STRUCTS = {
     MessageType.HEARTBEAT: Struct("<"),
     MessageType.LEAVE_GAME: Struct("<"),
     MessageType.READY_STATE: Struct("<?"),
+    MessageType.MAP_LOAD_RESPONSE: Struct("<H"),
 }
 
 class Message:
@@ -224,6 +228,64 @@ class HeartbeatMessage(Message):
         data_struct = DATA_STRUCTS[MessageType.HEARTBEAT]
         data = HEADER_STRUCT.pack(MessageType.HEARTBEAT)
         super().__init__(data, data_struct)
+
+
+class MapLoadMessage(Message):
+    """Message sent by the server to provide the complete prop list."""
+
+    def __init__(self, props, request_id=1):
+        if len(props) > 0xFFFF:
+            raise ValueError("too many props")
+
+        encoded_props = []
+        for prop in props:
+            if hasattr(prop, "x"):
+                encoded_props.append((prop.x, prop.y, prop.width, prop.height))
+            else:
+                x, y, width, height = prop
+                encoded_props.append((x, y, width, height))
+
+        data_struct = Struct("<HH" + "ddHH" * len(encoded_props))
+        data = HEADER_STRUCT.pack(MessageType.MAP_LOAD) + data_struct.pack(
+            request_id,
+            len(encoded_props),
+            *(value for prop in encoded_props for value in prop)
+        )
+        super().__init__(data, data_struct)
+        self.request_id = request_id
+        self.props = encoded_props
+
+    @classmethod
+    def from_bytes(cls, data: bytes):
+        if len(data) < HEADER_STRUCT.size + 4:
+            raise ValueError("invalid map load message size")
+
+        (request_id, count) = Struct("<HH").unpack_from(data, HEADER_STRUCT.size)
+        expected_size = HEADER_STRUCT.size + 4 + count * PROP_DATA_STRUCT.size
+        if len(data) != expected_size:
+            raise ValueError(
+                f"invalid map load message size: expected {expected_size} bytes, got {len(data)}"
+            )
+
+        props = []
+        offset = HEADER_STRUCT.size + 4
+        for _ in range(count):
+            props.append(PROP_DATA_STRUCT.unpack_from(data, offset))
+            offset += PROP_DATA_STRUCT.size
+        return cls(props, request_id)
+
+
+class MapLoadResponse(Message):
+    """Acknowledgement sent by a client after loading a map."""
+
+    def __init__(self, request_id):
+        if not isinstance(request_id, int):
+            raise TypeError("request_id must be int")
+
+        data_struct = DATA_STRUCTS[MessageType.MAP_LOAD_RESPONSE]
+        data = HEADER_STRUCT.pack(MessageType.MAP_LOAD_RESPONSE) + data_struct.pack(request_id)
+        super().__init__(data, data_struct)
+        self.request_id = request_id
 
 
 class LeaveGameMessage(Message):

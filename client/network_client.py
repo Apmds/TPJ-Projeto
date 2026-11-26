@@ -4,6 +4,7 @@ import time
 
 from common.protocol import Connection, Protocol
 from common.messages import Message, MessageType, RegisterResponseCode
+from client.event_manager import Event, EventManager, EventType
 
 class NetworkClient:
     def __init__(self, player_name: bytes, host="127.0.0.1", port=50007):
@@ -33,9 +34,9 @@ class NetworkClient:
         Protocol.send_message(self.connection, Protocol.ready_state(ready))
         self.ready = ready
 
-    def update(self, player=None) -> list[Message]:
+    def update(self, player=None) -> None:
         if self.connection is None:
-            return []
+            return
 
         now = time.monotonic()
         if now - self.last_heartbeat_sent >= self.heartbeat_interval:
@@ -63,9 +64,9 @@ class NetworkClient:
                 ),
             )
 
-        return self._receive_messages()
+        self._receive_messages()
 
-    def _receive_messages(self) -> list[Message]:
+    def _receive_messages(self) -> None:
         messages = []
         readable, _, _ = select.select([self.connection.sock], [], [], 0)
         while readable:
@@ -80,12 +81,21 @@ class NetworkClient:
                 self.last_heartbeat_response = time.monotonic()
             elif message.message_type is MessageType.REGISTER_RESPONSE:
                 self._handle_register_response(message)
+            elif message.message_type is MessageType.MAP_LOAD:
+                Protocol.send_message(
+                    self.connection,
+                    Protocol.map_load_response(message.request_id),
+                )
+                messages.append(message)
             else:
                 messages.append(message)
 
             readable, _, _ = select.select([self.connection.sock], [], [], 0)
 
-        return messages
+        for received_message in messages:
+            EventManager.get_instance().post(
+                Event(EventType.MESSAGE_RECEIVED, {"message": received_message})
+            )
 
     def _handle_register_response(self, message: Message) -> None:
         request_id, response_code = message.data

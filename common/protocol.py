@@ -1,11 +1,15 @@
 from socket import SOCK_STREAM, socket
+from struct import Struct
 
 from common.messages import (
     ARRAY_LENGTH_STRUCT,
     DATA_STRUCTS,
+    PROP_DATA_STRUCT,
     HEADER_STRUCT,
     HeartbeatMessage,
     LeaveGameMessage,
+    MapLoadMessage,
+    MapLoadResponse,
     Message,
     MessageType,
     PlayerListUpdateMessage,
@@ -64,6 +68,14 @@ class Protocol:
         return LeaveGameMessage()
 
     @staticmethod
+    def map_load(props, request_id=1) -> MapLoadMessage:
+        return MapLoadMessage(props, request_id)
+
+    @staticmethod
+    def map_load_response(request_id) -> MapLoadResponse:
+        return MapLoadResponse(request_id)
+
+    @staticmethod
     def send_message(connection, message: Message) -> None:
         if not isinstance(message, Message):
             raise TypeError("message must be a Message")
@@ -95,6 +107,15 @@ class Protocol:
             payload = Protocol._receive_exact(connection, count * 17)
             return PlayerRoleAssignMessage.from_bytes(header + count_data + payload)
 
+        if message_type is MessageType.MAP_LOAD:
+            map_header = Protocol._receive_exact(connection, 4)
+            (_, count) = Struct("<HH").unpack(map_header)
+            props_payload = Protocol._receive_exact(
+                connection,
+                count * PROP_DATA_STRUCT.size,
+            )
+            return MapLoadMessage.from_bytes(header + map_header + props_payload)
+
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
 
@@ -102,6 +123,9 @@ class Protocol:
         if message_type is MessageType.READY_STATE:
             (ready,) = data_struct.unpack(payload)
             return ReadyStateMessage(ready)
+        if message_type is MessageType.MAP_LOAD_RESPONSE:
+            (request_id,) = data_struct.unpack(payload)
+            return MapLoadResponse(request_id)
         if message_type is MessageType.PLAYER_STATE_UPDATE:
             name, x, y, r, g, b, morphed, morph_width, morph_height = data_struct.unpack(payload)
             return PlayerStateUpdateMessage(
