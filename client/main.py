@@ -1,7 +1,7 @@
 import pygame
 import sys
 
-from game import Game
+from client.game import Game
 
 def main():
     pygame.init()

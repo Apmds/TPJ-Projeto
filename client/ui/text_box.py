@@ -1,6 +1,6 @@
 import pygame
 
-from client.event_manager import Event, EventManager, EventType
+from client.event_manager import Event, EventManager, EventType, EventKeys
 
 
 class TextBox:
@@ -47,21 +47,21 @@ class TextBox:
             return False
 
         key = event.get("key")
-        if key == pygame.K_BACKSPACE:
+        if key == EventKeys.BACKSPACE:
             if self.cursor_position > 0:
                 self.text = self.text[: self.cursor_position - 1] + self.text[self.cursor_position :]
                 self.cursor_position -= 1
-        elif key == pygame.K_DELETE:
+        elif key == EventKeys.DELETE:
             self.text = self.text[: self.cursor_position] + self.text[self.cursor_position + 1 :]
-        elif key == pygame.K_LEFT:
+        elif key == EventKeys.LEFT:
             self.cursor_position = max(0, self.cursor_position - 1)
-        elif key == pygame.K_RIGHT:
+        elif key == EventKeys.RIGHT:
             self.cursor_position = min(len(self.text), self.cursor_position + 1)
-        elif key == pygame.K_HOME:
+        elif key == EventKeys.HOME:
             self.cursor_position = 0
-        elif key == pygame.K_END:
+        elif key == EventKeys.END:
             self.cursor_position = len(self.text)
-        elif key == pygame.K_RETURN:
+        elif key == EventKeys.RETURN:
             self.event_manager.post(Event(EventType.TEXTBOX_SUBMIT, {"text_box": self, "text": self.text}))
         else:
             return False

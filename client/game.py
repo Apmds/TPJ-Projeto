@@ -1,6 +1,6 @@
-from menus.main_menu import MainMenu
-from menus.game_menu import GameMenu
-from menus.waiting_menu import WaitingMenu
+from client.menus.main_menu import MainMenu
+from client.menus.game_menu import GameMenu
+from client.menus.waiting_menu import WaitingMenu
 import pygame
 from client.event_manager import Event, EventManager, EventType
 
@@ -35,6 +35,9 @@ class Game:
 
     def change_menu(self, menu):
         self.current_menu.close()
+        if isinstance(menu, MainMenu):
+            # Session over: unconsumed network messages must not leak into the next one.
+            self.event_manager.discard_pending(EventType.MESSAGE_RECEIVED)
         self.current_menu = menu
 
     def update(self):
@@ -43,33 +46,36 @@ class Game:
     def draw(self):
         self.current_menu.draw(self.screen)
 
-    def handle_quit(self, event: Event) -> None:
+    def handle_quit(self, event: Event) -> bool:
         if isinstance(self.current_menu, (GameMenu, WaitingMenu)):
             self.current_menu.leave()
         self.running = False
+        return True
 
-    def handle_connection_failed(self, event: Event) -> None:
+    def handle_connection_failed(self, event: Event) -> bool:
         if isinstance(self.current_menu, (GameMenu, WaitingMenu)):
             self.current_menu.disconnect()
         self.change_menu(MainMenu())
+        return True
 
-    def handle_game_started(self, event: Event) -> None:
+    def handle_game_started(self, event: Event) -> bool:
         if not isinstance(self.current_menu, WaitingMenu):
-            return
+            return False  # keep pending until the waiting menu is active
 
         role = event.get("role")
         network = self.current_menu.transfer_network()
         player_name = self.current_menu.player_name.decode("utf-8", errors="replace")
         self.change_menu(GameMenu(player_name, role, network))
+        return True
 
-    def handle_button_click(self, event: Event) -> None:
+    def handle_button_click(self, event: Event) -> bool:
         button = event.get("button")
         if button is None:
-            return
+            return True
 
         active_buttons = getattr(self.current_menu, "buttons", ())
         if button not in active_buttons:
-            return
+            return True  # stale button from a previous menu
         
         if button.text == "Quit":
             self.running = False
@@ -82,4 +88,4 @@ class Game:
             if isinstance(self.current_menu, (GameMenu, WaitingMenu)):
                 self.current_menu.leave()
             self.change_menu(MainMenu())
-
+        return True

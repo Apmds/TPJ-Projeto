@@ -26,23 +26,36 @@ class EventKeys:
     S = pygame.K_s
     A = pygame.K_a
     D = pygame.K_d
+    E = pygame.K_e
+
+    BACKSPACE = pygame.K_BACKSPACE
+    DELETE = pygame.K_DELETE
+    HOME = pygame.K_HOME
+    END = pygame.K_END
+    RETURN = pygame.K_RETURN
 
 class Event:
-    def __init__(self, type: int, data: dict[str, Any] | None = None):
+    def __init__(self, type: int, data: dict[str, Any] | None = None, transient: bool = False):
         self.type = type
         self.dict = data or {}
+        # Transient events (native pygame ones: input, window, ...) are dropped if nobody consumes them this frame.
+        self.transient = transient
 
     def get(self, key):
         return self.dict.get(key)
 
     @staticmethod
-    def from_pygame(pygame_event: pygame.Event) -> Event:
-        return Event(
-            EventManager.get_instance().get_type_from_pygame(pygame_event.type),
-            pygame_event.dict,
-        )
+    def from_pygame(pygame_event: pygame.event.Event) -> Event:
+        return Event(pygame_event.type, pygame_event.dict, transient=pygame_event.type < pygame.USEREVENT)
 
 class EventManager:
+    """Dispatches events using the pygame queue as the source.
+
+    A handler returns True to consume an event. Unconsumed events stay pending
+    and are redelivered on later frames until a handler consumes them, except
+    transient events (raw pygame input), which are dropped after one frame.
+    """
+
     __instance = None
 
     @staticmethod
@@ -52,13 +65,13 @@ class EventManager:
         return EventManager.__instance
 
     def __init__(self):
-        if EventManager.__instance != None:
+        if EventManager.__instance is not None:
             raise Exception("EventManager was initialized twice")
         EventManager.__instance = self
 
-        self.event_types = []
-        self.handlers = {}
+        self.handlers: dict[int, list[tuple[int, Callable[[Event], bool | None]]]] = {}
         self.keyboard_owner = None
+        self.pending_events: list[Event] = []
 
     @property
     def keyboard_captured(self) -> bool:
@@ -71,42 +84,41 @@ class EventManager:
         if self.keyboard_owner is owner:
             self.keyboard_owner = None
 
-    def custom_event_type(self) -> int:
-        new_type = pygame.event.custom_type()
-        self.event_types.append(new_type)
-        return new_type
-
-    def get_type_from_pygame(self, event_type) -> int:
-        return event_type
-
     def get_events(self) -> list[Event]:
-        ret = []
-        for event in pygame.event.get():
-            ret.append(Event.from_pygame(event))
+        """Previously unconsumed events first, then new ones from pygame."""
+        events = self.pending_events
+        self.pending_events = []
+        events.extend(Event.from_pygame(e) for e in pygame.event.get())
+        return events
 
-        return ret
+    def discard_pending(self, type: int) -> None:
+        """Drop unconsumed events of a type (e.g. stale messages from a finished session)."""
+        self.pending_events = [e for e in self.pending_events if e.type != type]
 
     def post(self, event: Event) -> bool:
-        return pygame.event.post(pygame.Event(event.type, event.dict))
+        return pygame.event.post(pygame.event.Event(event.type, event.dict))
 
     def register_handler(
         self, type: int, handler: Callable[[Event], bool | None], priority: int = 0
     ) -> None:
-        self.handlers.setdefault(type, [])
-        self.handlers[type].append((priority, handler))
-        self.handlers[type].sort(key=lambda registered_handler: registered_handler[0], reverse=True)
+        handlers = self.handlers.setdefault(type, [])
+        handlers.append((priority, handler))
+        handlers.sort(key=lambda registered: registered[0], reverse=True)
 
     def unregister_handler(self, type: int, handler: Callable[[Event], bool | None]) -> None:
-        handlers = self.handlers.get(type, [])
         self.handlers[type] = [
-            registered_handler
-            for registered_handler in handlers
-            if registered_handler[1] != handler
+            registered
+            for registered in self.handlers.get(type, [])
+            if registered[1] != handler
         ]
 
     def handle_events(self) -> None:
         for event in self.get_events():
-            for _, handler in self.handlers.get(event.type, []):
+            consumed = False
+            # Copy: handlers may (un)register handlers while running (menu changes).
+            for _, handler in list(self.handlers.get(event.type, [])):
                 if handler(event):
+                    consumed = True
                     break
-    
+            if not consumed and not event.transient:
+                self.pending_events.append(event)
