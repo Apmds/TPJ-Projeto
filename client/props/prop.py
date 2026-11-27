@@ -6,7 +6,6 @@ from common.prop_data import PropData
 from common.prop_types import PropType, PropTypeId
 from client.animation.animation_player import AnimationPlayer
 from client.animation.animation import Animation
-from common.prop_types import PropTypeId
 
 PROPS_DIR = Path(__file__).resolve().parent.parent / "assets" / "props"
 
