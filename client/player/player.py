@@ -4,6 +4,7 @@ import pygame
 
 from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
+from client.props.prop import make_prop_animation_player
 from common.fsm import FSM, State, Transition
 from common.player_data import PlayerData
 from common.prop_types import PropTypeId, get_prop_type
@@ -76,6 +77,7 @@ class Player:
         self.facing = "down"
         self._last_pos = self.position
         self.animation_player = _make_animation_player()
+        self.morph_animation_player: AnimationPlayer | None = None  # prop sprite while morphed
 
         self.idle_state = IdleState()
         self.running_state = RunningState()
@@ -137,7 +139,13 @@ class Player:
     def morph_type(self, type_id: int) -> None:
         if type_id != PropTypeId.NONE:
             get_prop_type(type_id)  # raises ValueError on unknown type
-        self._data.morph_type = PropTypeId(type_id)
+        type_id = PropTypeId(type_id)
+        if type_id == self._data.morph_type:
+            return  # remote players get this every state update; keep the current sprite
+        self._data.morph_type = type_id
+        self.morph_animation_player = (
+            make_prop_animation_player(type_id) if type_id != PropTypeId.NONE else None
+        )
 
     def toggle_morph(self, prop=None) -> None:
         if self.morphed:
@@ -150,10 +158,8 @@ class Player:
         self.morph_type = prop.type_id
 
     def draw(self, surface):
-        if self.morphed:
-            rect = pygame.Rect((0, 0), get_prop_type(self.morph_type).size)
-            rect.center = (int(self.position.x), int(self.position.y))
-            pygame.draw.rect(surface, (180, 180, 180), rect)
+        if self.morph_animation_player is not None:
+            self.morph_animation_player.draw(surface, self.position)
             return
 
         self.animation_player.draw(surface, self.position)
@@ -193,3 +199,5 @@ class Player:
 
         self.animation_player.play(f"{'running' if moving else 'idle'}_{self.facing}")
         self.animation_player.update(dt)
+        if self.morph_animation_player is not None:
+            self.morph_animation_player.update(dt)
