@@ -1,5 +1,6 @@
 from common.protocol import Protocol
 from common.messages import PlayerStateUpdateMessage
+from common.prop_types import PropTypeId
 
 class PlayerData:
     def __init__(
@@ -8,26 +9,24 @@ class PlayerData:
         x,
         y,
         ready=False,
-        morphed=False,
-        morph_width=0,
-        morph_height=0,
+        morph_type=PropTypeId.NONE,
     ):
         self.name = name
         self.x = x
         self.y = y
         self.ready = ready
-        self.morphed = morphed
-        self.morph_width = morph_width
-        self.morph_height = morph_height
+        self.morph_type = morph_type  # PropTypeId the player is disguised as, NONE if not morphed
+
+    @property
+    def morphed(self) -> bool:
+        return self.morph_type != PropTypeId.NONE
 
     def asPlayerStateUpdateMessage(self) -> PlayerStateUpdateMessage:
         return Protocol.player_state_update(
             self.name,
             self.x,
             self.y,
-            self.morphed,
-            self.morph_width,
-            self.morph_height,
+            self.morph_type,
         )
 
     @staticmethod
@@ -36,7 +35,5 @@ class PlayerData:
             message.name,
             message.position[0],
             message.position[1],
-            morphed=message.morphed,
-            morph_width=message.morph_width,
-            morph_height=message.morph_height,
+            morph_type=message.morph_type,
         )

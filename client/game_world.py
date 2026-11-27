@@ -53,6 +53,7 @@ class GameWorld:
         # Remote players have no input; update advances their animations
         for player in self.players.values():
             player.update(dt)
+        self.prop_manager.update(dt)
 
 
     def handle_message_event(self, event: Event) -> bool:
@@ -63,10 +64,7 @@ class GameWorld:
 
     def handle_message(self, message: Message) -> bool:
         if message.message_type is MessageType.MAP_LOAD:
-            props = [
-                PropData(prop_x, prop_y, prop_width, prop_height)
-                for prop_x, prop_y, prop_width, prop_height in message.props
-            ]
+            props = [PropData(x, y, type_id) for x, y, type_id in message.props]
             self.prop_manager.load_props(props)
             return True
 
@@ -81,8 +79,7 @@ class GameWorld:
             name = message.name.rstrip(bytes(1)).decode("utf-8", errors="replace")
             player = self.players.setdefault(name, Player())
             player.position = pygame.Vector2(*message.position)
-            player.morphed = message.morphed
-            player.morph_size = pygame.Vector2(message.morph_width, message.morph_height)
+            player.morph_type = message.morph_type
             return True
 
         return False

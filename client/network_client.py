@@ -53,9 +53,7 @@ class NetworkClient:
                     self.player_name,
                     position.x,
                     position.y,
-                    player.morphed,
-                    int(player.morph_size.x),
-                    int(player.morph_size.y),
+                    player.morph_type,
                 ),
             )
 

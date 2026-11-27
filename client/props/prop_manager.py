@@ -1,17 +1,16 @@
-from random import randint
-
 import pygame
 
 from client.props.prop import Prop
+from common.prop_data import PropData
 
 
 class PropManager:
     def __init__(self, interaction_range=70):
         self.interaction_range = interaction_range
-        self.props = []
+        self.props: list[Prop] = []
 
-    def load_props(self, props) -> None:
-        self.props = [Prop(prop.x, prop.y, prop.width, prop.height) for prop in props]
+    def load_props(self, props: list[PropData]) -> None:
+        self.props = [Prop(data) for data in props]
 
     def find_nearest(self, position: pygame.Vector2) -> Prop | None:
         nearest = None
@@ -24,6 +23,10 @@ class PropManager:
                 nearest_distance = distance
 
         return nearest
+
+    def update(self, dt: float) -> None:
+        for prop in self.props:
+            prop.update(dt)
 
     def draw(self, surface: pygame.Surface) -> None:
         for prop in self.props:

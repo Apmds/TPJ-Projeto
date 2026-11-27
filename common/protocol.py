@@ -53,13 +53,9 @@ class Protocol:
         name,
         x,
         y,
-        morphed=False,
-        morph_width=0,
-        morph_height=0,
+        morph_type=0,
     ) -> PlayerStateUpdateMessage:
-        return PlayerStateUpdateMessage(
-            name, x, y, morphed, morph_width, morph_height
-        )
+        return PlayerStateUpdateMessage(name, x, y, morph_type)
 
     @staticmethod
     def heartbeat(sender=None) -> HeartbeatMessage:
@@ -161,15 +157,8 @@ class Protocol:
             (request_id,) = data_struct.unpack(payload)
             return MapLoadResponse(request_id, sender)
         if message_type is MessageType.PLAYER_STATE_UPDATE:
-            x, y, morphed, morph_width, morph_height = data_struct.unpack(payload)
-            return PlayerStateUpdateMessage(
-                sender,
-                x,
-                y,
-                morphed,
-                morph_width,
-                morph_height,
-            )
+            x, y, morph_type = data_struct.unpack(payload)
+            return PlayerStateUpdateMessage(sender, x, y, morph_type)
         if message_type is MessageType.HEARTBEAT:
             return HeartbeatMessage(sender)
         if message_type is MessageType.LEAVE_GAME:

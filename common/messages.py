@@ -19,8 +19,8 @@ CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player 
 
 ARRAY_LENGTH_STRUCT = Struct("<H")
 PLAYER_NAME_STRUCT = Struct("<16s")
-PLAYER_DATA_STRUCT = Struct("<dd?HH") # Position, morphed, morph size (name in header)
-PROP_DATA_STRUCT = Struct("<ddHH") # x, y, width, height
+PLAYER_DATA_STRUCT = Struct("<ddH") # Position, morph prop type (0 = not morphed) (name in header)
+PROP_DATA_STRUCT = Struct("<ddH") # x, y (center), prop type
 
 DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<"), # Player name travels in the client header
@@ -262,23 +262,19 @@ class PlayerStateUpdateMessage(Message):
         name,
         x,
         y,
-        morphed=False,
-        morph_width=0,
-        morph_height=0,
+        morph_type=0,
     ):
         """`name` goes in the header: the sender when a client sends it, the
         player the state belongs to when the server relays it."""
         data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
         data = pack_header(MessageType.PLAYER_STATE_UPDATE, name) + data_struct.pack(
-            x, y, morphed, morph_width, morph_height
+            x, y, morph_type
         )
         super().__init__(data, data_struct, has_sender=True)
 
         self.name = self.sender
         self.position = (x, y)
-        self.morphed = morphed
-        self.morph_width = morph_width
-        self.morph_height = morph_height
+        self.morph_type = morph_type
 
 
 class HeartbeatMessage(Message):
@@ -301,12 +297,12 @@ class MapLoadMessage(Message):
         encoded_props = []
         for prop in props:
             if hasattr(prop, "x"):
-                encoded_props.append((prop.x, prop.y, prop.width, prop.height))
+                encoded_props.append((prop.x, prop.y, int(prop.type_id)))
             else:
-                x, y, width, height = prop
-                encoded_props.append((x, y, width, height))
+                x, y, type_id = prop
+                encoded_props.append((x, y, int(type_id)))
 
-        data_struct = Struct("<HH" + "ddHH" * len(encoded_props))
+        data_struct = Struct("<HH" + PROP_DATA_STRUCT.format[1:] * len(encoded_props))
         data = HEADER_STRUCT.pack(MessageType.MAP_LOAD) + data_struct.pack(
             request_id,
             len(encoded_props),

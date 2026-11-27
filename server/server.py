@@ -8,6 +8,7 @@ from common.protocol import Connection, Protocol
 from common.messages import MessageType, RegisterResponseCode, PlayerRole
 from common.player_data import PlayerData
 from common.prop_data import PropData
+from common.prop_types import PROP_TYPES, PropTypeId
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -29,7 +30,7 @@ class Server:
         self.client_timeout = 5.0
         self.map_request_id = 1
         self.props = [
-            PropData(random.randint(40, 1240), random.randint(40, 680), random.randint(12, 32), random.randint(12, 32))
+            PropData(random.randint(40, 1240), random.randint(40, 680), random.choice(list(PROP_TYPES)))
             for _ in range(12)
         ]
         self.connection = Connection(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
@@ -128,6 +129,9 @@ class Server:
             return
 
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
+            if message.morph_type != PropTypeId.NONE and message.morph_type not in PROP_TYPES:
+                logging.warning(f"Invalid morph type {message.morph_type} from {conn.address}")
+                return
             data = PlayerData.fromPlayerStateUpdateMessage(message)
             data.ready = self.players[conn].ready
             self.players[conn] = data
@@ -155,7 +159,7 @@ class Server:
         return ret
 
     def create_default_player_data(self, name) -> PlayerData:
-        return PlayerData(name, 0, 0, 0, 0, 0)
+        return PlayerData(name, 0, 0)
 
     def update_players_state(self, sender: Connection, player: PlayerData):
         """Broadcast a player's latest state to every other registered client."""

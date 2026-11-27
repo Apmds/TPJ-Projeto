@@ -6,6 +6,7 @@ from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
 from common.fsm import FSM, State, Transition
 from common.player_data import PlayerData
+from common.prop_types import PropTypeId, get_prop_type
 
 SPRITESHEET_PATH = Path(__file__).resolve().parent.parent / "assets" / "player" / "player_spritesheet.png"
 SHEET_ROWS = 4  # rows: down, up, left, right
@@ -128,48 +129,31 @@ class Player:
     def morphed(self) -> bool:
         return self._data.morphed
 
-    @morphed.setter
-    def morphed(self, morphed: bool) -> None:
-        if not isinstance(morphed, bool):
-            raise TypeError("morphed must be bool")
-        self._data.morphed = morphed
-
     @property
-    def morph_size(self) -> pygame.Vector2:
-        return pygame.Vector2(self._data.morph_width, self._data.morph_height)
+    def morph_type(self) -> PropTypeId:
+        return self._data.morph_type
 
-    @morph_size.setter
-    def morph_size(self, size) -> None:
-        if size.x < 0 or size.y < 0:
-            raise ValueError("morph size cannot be negative")
-        self._data.morph_width = int(size.x)
-        self._data.morph_height = int(size.y)
+    @morph_type.setter
+    def morph_type(self, type_id: int) -> None:
+        if type_id != PropTypeId.NONE:
+            get_prop_type(type_id)  # raises ValueError on unknown type
+        self._data.morph_type = PropTypeId(type_id)
 
     def toggle_morph(self, prop=None) -> None:
         if self.morphed:
-            self.morphed = False
-            self._data.morph_width = 0
-            self._data.morph_height = 0
+            self.morph_type = PropTypeId.NONE
             return
 
         if prop is None:
             return
 
-        self.morph_size = prop.size
-        self.morphed = True
+        self.morph_type = prop.type_id
 
     def draw(self, surface):
         if self.morphed:
-            pygame.draw.rect(
-                surface,
-                (180, 180, 180),
-                pygame.Rect(
-                    int(self.position.x - self._data.morph_width / 2),
-                    int(self.position.y - self._data.morph_height / 2),
-                    self._data.morph_width,
-                    self._data.morph_height,
-                ),
-            )
+            rect = pygame.Rect((0, 0), get_prop_type(self.morph_type).size)
+            rect.center = (int(self.position.x), int(self.position.y))
+            pygame.draw.rect(surface, (180, 180, 180), rect)
             return
 
         self.animation_player.draw(surface, self.position)
