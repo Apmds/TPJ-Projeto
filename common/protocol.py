@@ -53,15 +53,12 @@ class Protocol:
         name,
         x,
         y,
-        r,
-        g,
-        b,
         morphed=False,
         morph_width=0,
         morph_height=0,
     ) -> PlayerStateUpdateMessage:
         return PlayerStateUpdateMessage(
-            name, x, y, r, g, b, morphed, morph_width, morph_height
+            name, x, y, morphed, morph_width, morph_height
         )
 
     @staticmethod
@@ -164,14 +161,11 @@ class Protocol:
             (request_id,) = data_struct.unpack(payload)
             return MapLoadResponse(request_id, sender)
         if message_type is MessageType.PLAYER_STATE_UPDATE:
-            x, y, r, g, b, morphed, morph_width, morph_height = data_struct.unpack(payload)
+            x, y, morphed, morph_width, morph_height = data_struct.unpack(payload)
             return PlayerStateUpdateMessage(
                 sender,
                 x,
                 y,
-                r,
-                g,
-                b,
                 morphed,
                 morph_width,
                 morph_height,

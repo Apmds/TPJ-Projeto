@@ -7,9 +7,6 @@ class PlayerData:
         name,
         x,
         y,
-        r,
-        g,
-        b,
         ready=False,
         morphed=False,
         morph_width=0,
@@ -18,9 +15,6 @@ class PlayerData:
         self.name = name
         self.x = x
         self.y = y
-        self.r = r
-        self.g = g
-        self.b = b
         self.ready = ready
         self.morphed = morphed
         self.morph_width = morph_width
@@ -31,9 +25,6 @@ class PlayerData:
             self.name,
             self.x,
             self.y,
-            self.r,
-            self.g,
-            self.b,
             self.morphed,
             self.morph_width,
             self.morph_height,
@@ -45,9 +36,6 @@ class PlayerData:
             message.name,
             message.position[0],
             message.position[1],
-            message.color[0],
-            message.color[1],
-            message.color[2],
             morphed=message.morphed,
             morph_width=message.morph_width,
             morph_height=message.morph_height,

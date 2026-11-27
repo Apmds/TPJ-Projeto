@@ -63,8 +63,8 @@ class DeadState(State):
 
 
 class Player:
-    def __init__(self, x=320, y=240, r=240, g=240, b=240, name="Player"):
-        self._data = PlayerData(name, x, y, r, g, b)
+    def __init__(self, x=320, y=240, name="Player"):
+        self._data = PlayerData(name, x, y)
         self.move_dir = pygame.Vector2()
         self.base_speed = 250
         self.max_speed = 500

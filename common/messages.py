@@ -19,7 +19,7 @@ CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player 
 
 ARRAY_LENGTH_STRUCT = Struct("<H")
 PLAYER_NAME_STRUCT = Struct("<16s")
-PLAYER_DATA_STRUCT = Struct("<ddBBB?HH") # Position, RGB, morphed, morph size (name in header)
+PLAYER_DATA_STRUCT = Struct("<dd?HH") # Position, morphed, morph size (name in header)
 PROP_DATA_STRUCT = Struct("<ddHH") # x, y, width, height
 
 DATA_STRUCTS = {
@@ -262,9 +262,6 @@ class PlayerStateUpdateMessage(Message):
         name,
         x,
         y,
-        r,
-        g,
-        b,
         morphed=False,
         morph_width=0,
         morph_height=0,
@@ -273,13 +270,12 @@ class PlayerStateUpdateMessage(Message):
         player the state belongs to when the server relays it."""
         data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
         data = pack_header(MessageType.PLAYER_STATE_UPDATE, name) + data_struct.pack(
-            x, y, r, g, b, morphed, morph_width, morph_height
+            x, y, morphed, morph_width, morph_height
         )
         super().__init__(data, data_struct, has_sender=True)
 
         self.name = self.sender
         self.position = (x, y)
-        self.color = (r, g, b)
         self.morphed = morphed
         self.morph_width = morph_width
         self.morph_height = morph_height

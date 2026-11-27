@@ -47,16 +47,12 @@ class NetworkClient:
 
         if player is not None:
             position = player.position
-            r, g, b = player.color
             Protocol.send_message(
                 self.connection,
                 Protocol.player_state_update(
                     self.player_name,
                     position.x,
                     position.y,
-                    r,
-                    g,
-                    b,
                     player.morphed,
                     int(player.morph_size.x),
                     int(player.morph_size.y),

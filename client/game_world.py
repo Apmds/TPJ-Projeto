@@ -16,9 +16,6 @@ class GameWorld:
         self.player = Player(
             randint(100, 1180),
             randint(100, 620),
-            randint(0, 255),
-            randint(0, 255),
-            randint(0, 255),
         )
         self.players: dict[str, Player] = {}
         self.controller = PlayerController(self.player)
@@ -84,7 +81,6 @@ class GameWorld:
             name = message.name.rstrip(bytes(1)).decode("utf-8", errors="replace")
             player = self.players.setdefault(name, Player())
             player.position = pygame.Vector2(*message.position)
-            player.color = message.color
             player.morphed = message.morphed
             player.morph_size = pygame.Vector2(message.morph_width, message.morph_height)
             return True
