@@ -61,7 +61,7 @@ class Server:
     def read(self, sock: socket, mask):
         '''Called when a socket has sent a message to the server.'''
         try:
-            message = Protocol.receive_message(self.connection)
+            message = Protocol.receive_message(self.connection, from_client=True)
             conn = self.connections.setdefault(
                 self.connection.address,
                 Connection(sock, self.connection.address),
@@ -75,13 +75,20 @@ class Server:
             logging.debug(f"Invalid message from {peer}: {error}")
             return
 
-        self.handle_message(conn, message)
+        if message is None:
+            return
+
+        try:
+            self.handle_message(conn, message)
+        except Exception:
+            logging.exception(
+                f"Error handling {message.message_type.name} from {conn.address}"
+            )
 
     def handle_message(self, conn: Connection, message) -> None:
         '''Handle a validated protocol message.'''
         if message.message_type is MessageType.REGISTER:
-            request_id, name = message.data
-            name = name.rstrip(bytes(1))
+            name = message.sender
             logging.debug(f"Register request from {name!r}")
 
             if name in self.get_player_names():
@@ -90,9 +97,12 @@ class Server:
                 self.players[conn] = self.create_default_player_data(name)
                 response_code = RegisterResponseCode.OK
 
-            Protocol.send_message(conn, Protocol.register_response(request_id, response_code))
+            Protocol.send_message(conn, Protocol.register_response(0, response_code))
             if response_code == RegisterResponseCode.OK:
                 self.send_player_list()
+            return
+
+        if not self.verify_sender(conn, message):
             return
 
         if message.message_type is MessageType.HEARTBEAT:
@@ -119,16 +129,24 @@ class Server:
 
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
             data = PlayerData.fromPlayerStateUpdateMessage(message)
-            if data.name in self.get_player_names():
-                data.ready = self.players[conn].ready
-                self.players[conn] = data
-                self.update_players_state(conn, data)
-            else:
-                logging.debug(f"Received state update from unknown player: {data.name}")
-
+            data.ready = self.players[conn].ready
+            self.players[conn] = data
+            self.update_players_state(conn, data)
             return
 
         logging.debug(f"Unhandled message type: {message.message_type.name}")
+
+    def verify_sender(self, conn: Connection, message) -> bool:
+        '''Check that the name in the message header matches the player registered on the connection.'''
+        player = self.players.get(conn)
+        server_name = player.name if player is not None else None
+        if server_name is None or server_name != message.sender:
+            logging.warning(
+                f"Ids of the message of type {message.message_type.name} from {conn.address} "
+                f"don't match (server has {server_name!r}; client has {message.sender!r})"
+            )
+            return False
+        return True
 
     def get_player_names(self) -> list[str]:
         ret = []

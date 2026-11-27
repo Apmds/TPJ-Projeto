@@ -9,7 +9,6 @@ from client.event_manager import Event, EventManager, EventType
 class NetworkClient:
     def __init__(self, player_name: bytes, host="127.0.0.1", port=50007):
         self.player_name = player_name[:16]
-        self.request_id = 1
         self.heartbeat_interval = 2.0
         self.heartbeat_timeout = 5.0
         self.last_heartbeat_sent = time.monotonic()
@@ -23,7 +22,7 @@ class NetworkClient:
         self.connection.setblocking(False)
         print(f"Connecting to game server at {host}:{port}...")
         Protocol.send_message(
-            self.connection, Protocol.register(self.player_name, self.request_id)
+            self.connection, Protocol.register(self.player_name)
         )
 
     def set_ready(self, ready: bool = True) -> None:
@@ -31,7 +30,7 @@ class NetworkClient:
             return
         if not isinstance(ready, bool):
             raise TypeError("ready must be bool")
-        Protocol.send_message(self.connection, Protocol.ready_state(ready))
+        Protocol.send_message(self.connection, Protocol.ready_state(ready, self.player_name))
         self.ready = ready
 
     def update(self, player=None) -> None:
@@ -40,7 +39,7 @@ class NetworkClient:
 
         now = time.monotonic()
         if now - self.last_heartbeat_sent >= self.heartbeat_interval:
-            Protocol.send_message(self.connection, Protocol.heartbeat())
+            Protocol.send_message(self.connection, Protocol.heartbeat(self.player_name))
             self.last_heartbeat_sent = now
 
         if now - self.last_heartbeat_response >= self.heartbeat_timeout:
@@ -74,8 +73,10 @@ class NetworkClient:
                 message = Protocol.receive_message(self.connection)
             except BlockingIOError:
                 break
-            except (ConnectionError, ValueError) as error:
-                raise ConnectionError("invalid message from game server") from error
+
+            if message is None:
+                readable, _, _ = select.select([self.connection.sock], [], [], 0)
+                continue
 
             if message.message_type is MessageType.HEARTBEAT:
                 self.last_heartbeat_response = time.monotonic()
@@ -84,7 +85,7 @@ class NetworkClient:
             elif message.message_type is MessageType.MAP_LOAD:
                 Protocol.send_message(
                     self.connection,
-                    Protocol.map_load_response(message.request_id),
+                    Protocol.map_load_response(message.request_id, self.player_name),
                 )
                 messages.append(message)
             else:
@@ -98,10 +99,7 @@ class NetworkClient:
             )
 
     def _handle_register_response(self, message: Message) -> None:
-        request_id, response_code = message.data
-        if request_id != self.request_id:
-            raise ConnectionError("received an unknown registration response")
-
+        _, response_code = message.data
         if response_code == RegisterResponseCode.OK:
             self.registered = True
             print("Registered with the game server.")
@@ -114,8 +112,8 @@ class NetworkClient:
         if self.connection is not None:
             try:
                 if self.registered:
-                    Protocol.send_message(self.connection, Protocol.ready_state(False))
-                Protocol.send_message(self.connection, Protocol.leave_game())
+                    Protocol.send_message(self.connection, Protocol.ready_state(False, self.player_name))
+                Protocol.send_message(self.connection, Protocol.leave_game(self.player_name))
             except OSError:
                 pass
         self.disconnect()

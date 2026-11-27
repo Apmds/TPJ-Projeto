@@ -14,15 +14,16 @@ class MessageType(IntEnum):
     MAP_LOAD = 9
     MAP_LOAD_RESPONSE = 10
 
-HEADER_STRUCT = Struct("<B")
+HEADER_STRUCT = Struct("<B") # Server -> client: message type
+CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player name
 
 ARRAY_LENGTH_STRUCT = Struct("<H")
 PLAYER_NAME_STRUCT = Struct("<16s")
-PLAYER_DATA_STRUCT = Struct("<16sddBBB?HH") # Name, position, RGB, morphed, morph size
+PLAYER_DATA_STRUCT = Struct("<ddBBB?HH") # Position, RGB, morphed, morph size (name in header)
 PROP_DATA_STRUCT = Struct("<ddHH") # x, y, width, height
 
 DATA_STRUCTS = {
-    MessageType.REGISTER: Struct("<H16s"),
+    MessageType.REGISTER: Struct("<"), # Player name travels in the client header
     MessageType.REGISTER_RESPONSE: Struct("<HB"),
     MessageType.PLAYER_STATE_UPDATE: PLAYER_DATA_STRUCT,
     MessageType.HEARTBEAT: Struct("<"),
@@ -31,33 +32,90 @@ DATA_STRUCTS = {
     MessageType.MAP_LOAD_RESPONSE: Struct("<H"),
 }
 
+# Messages only ever sent by clients (always carry the client header).
+CLIENT_MESSAGE_TYPES = frozenset({
+    MessageType.REGISTER,
+    MessageType.READY_STATE,
+    MessageType.LEAVE_GAME,
+    MessageType.MAP_LOAD_RESPONSE,
+})
+
+# Messages only ever sent by the server (always carry the plain header).
+SERVER_MESSAGE_TYPES = frozenset({
+    MessageType.REGISTER_RESPONSE,
+    MessageType.PLAYER_LIST_UPDATE,
+    MessageType.PLAYER_ROLE_ASSIGN,
+    MessageType.MAP_LOAD,
+})
+
+# HEARTBEAT and PLAYER_STATE_UPDATE are sent in both directions.
+# HEARTBEAT: client header when sent by a client, plain header when sent by the server.
+# PLAYER_STATE_UPDATE: always the named header. The name is the sender when a
+# client sends it, and the player the state belongs to when the server relays it.
+ALWAYS_NAMED_MESSAGE_TYPES = frozenset({
+    MessageType.PLAYER_STATE_UPDATE,
+})
+
+
+def has_named_header(message_type, from_client: bool) -> bool:
+    """Whether a message's header carries a player name."""
+    return from_client or message_type in ALWAYS_NAMED_MESSAGE_TYPES
+
+
+def encode_player_name(name) -> bytes:
+    """Encode a player name into a fixed size, NUL padded byte string."""
+    if isinstance(name, str):
+        name = name.encode("utf-8")
+    if not isinstance(name, bytes):
+        raise TypeError("player names must be str or bytes")
+    return name[:PLAYER_NAME_STRUCT.size].ljust(PLAYER_NAME_STRUCT.size, bytes(1))
+
+
+def header_struct_for(has_sender: bool) -> Struct:
+    return CLIENT_HEADER_STRUCT if has_sender else HEADER_STRUCT
+
+
+def pack_header(message_type, sender=None) -> bytes:
+    """Pack a message header. With a sender, the header includes the player's name."""
+    if sender is None:
+        return HEADER_STRUCT.pack(message_type)
+    return CLIENT_HEADER_STRUCT.pack(message_type, encode_player_name(sender))
+
 class Message:
     """Base class for messages."""
 
-    def __init__(self, data: bytes, data_struct: Struct):
+    def __init__(self, data: bytes, data_struct: Struct, has_sender: bool = False):
         if not isinstance(data, bytes):
             raise TypeError("data must be bytes")
         if not isinstance(data_struct, Struct):
             raise TypeError("data_struct must be a Struct")
 
-        expected_size = HEADER_STRUCT.size + data_struct.size
+        header_struct = header_struct_for(has_sender)
+        expected_size = header_struct.size + data_struct.size
         if len(data) != expected_size:
             raise ValueError(
                 f"invalid message size: expected {expected_size} bytes, got {len(data)}"
             )
 
-        (header,) = HEADER_STRUCT.unpack_from(data, 0)
+        if has_sender:
+            header, sender = header_struct.unpack_from(data, 0)
+            self.sender = sender.rstrip(bytes(1))
+        else:
+            (header,) = header_struct.unpack_from(data, 0)
+            self.sender = None
         self.message_type = MessageType(header)
         self.data_struct = data_struct
-        self.data = data_struct.unpack(data[HEADER_STRUCT.size:])
+        self.data = data_struct.unpack(data[header_struct.size:])
 
     def pack(self) -> bytes:
         """Encode the header and payload into bytes."""
-        return HEADER_STRUCT.pack(self.message_type) + self.data_struct.pack(*self.data)
+        return pack_header(self.message_type, self.sender) + self.data_struct.pack(*self.data)
 
     def print(self) -> None:
         """Decode and print the message contents."""
-        print(f"Message(type={self.message_type.name}, data={self.data})")
+        print(
+            f"Message(type={self.message_type.name}, sender={self.sender}, data={self.data})"
+        )
 
 class RegisterResponseCode(IntEnum):
     OK = 0
@@ -66,13 +124,10 @@ class RegisterResponseCode(IntEnum):
 class RegisterMessage(Message):
     """Message sent by the client to register."""
 
-    def __init__(self, name, request_id):
+    def __init__(self, sender):
         data_struct = DATA_STRUCTS[MessageType.REGISTER]
-        data = HEADER_STRUCT.pack(MessageType.REGISTER) + data_struct.pack(request_id, name)
-        super().__init__(data, data_struct)
-
-        self.name = name
-        self.request_id = request_id
+        data = pack_header(MessageType.REGISTER, sender) + data_struct.pack()
+        super().__init__(data, data_struct, has_sender=True)
 
 
 class RegisterResponse(Message):
@@ -102,7 +157,7 @@ class PlayerRoleAssignMessage(Message):
 
         encoded_roles = []
         for name, role in roles:
-            encoded_roles.append((PlayerListUpdateMessage._encode_player_name(name), PlayerRole(role).value))
+            encoded_roles.append((encode_player_name(name), PlayerRole(role).value))
 
         data_struct = Struct("<H" + "16sB" * len(encoded_roles))
         data = HEADER_STRUCT.pack(MessageType.PLAYER_ROLE_ASSIGN) + data_struct.pack(
@@ -139,13 +194,13 @@ class PlayerRoleAssignMessage(Message):
 class ReadyStateMessage(Message):
     """Message sent by a client to set its ready status."""
 
-    def __init__(self, ready: bool):
+    def __init__(self, ready: bool, sender):
         if not isinstance(ready, bool):
             raise TypeError("ready must be bool")
 
         data_struct = DATA_STRUCTS[MessageType.READY_STATE]
-        data = HEADER_STRUCT.pack(MessageType.READY_STATE) + data_struct.pack(ready)
-        super().__init__(data, data_struct)
+        data = pack_header(MessageType.READY_STATE, sender) + data_struct.pack(ready)
+        super().__init__(data, data_struct, has_sender=True)
         self.ready = ready
 
 class PlayerListUpdateMessage(Message):
@@ -176,11 +231,7 @@ class PlayerListUpdateMessage(Message):
 
     @staticmethod
     def _encode_player_name(player) -> bytes:
-        if isinstance(player, str):
-            player = player.encode("utf-8")
-        if not isinstance(player, bytes):
-            raise TypeError("player names must be str or bytes")
-        return player[:PLAYER_NAME_STRUCT.size].ljust(PLAYER_NAME_STRUCT.size, bytes(1))
+        return encode_player_name(player)
 
     @classmethod
     def from_bytes(cls, data: bytes):
@@ -206,14 +257,27 @@ class PlayerListUpdateMessage(Message):
 class PlayerStateUpdateMessage(Message):
     """Message sent by the client or server to update the state of a set of players."""
 
-    def __init__(self, name, x, y, r, g, b, morphed=False, morph_width=0, morph_height=0):
+    def __init__(
+        self,
+        name,
+        x,
+        y,
+        r,
+        g,
+        b,
+        morphed=False,
+        morph_width=0,
+        morph_height=0,
+    ):
+        """`name` goes in the header: the sender when a client sends it, the
+        player the state belongs to when the server relays it."""
         data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
-        data = HEADER_STRUCT.pack(MessageType.PLAYER_STATE_UPDATE) + data_struct.pack(
-            name, x, y, r, g, b, morphed, morph_width, morph_height
+        data = pack_header(MessageType.PLAYER_STATE_UPDATE, name) + data_struct.pack(
+            x, y, r, g, b, morphed, morph_width, morph_height
         )
-        super().__init__(data, data_struct)
+        super().__init__(data, data_struct, has_sender=True)
 
-        self.name = name.rstrip(bytes(1)) if isinstance(name, bytes) else name
+        self.name = self.sender
         self.position = (x, y)
         self.color = (r, g, b)
         self.morphed = morphed
@@ -224,10 +288,11 @@ class PlayerStateUpdateMessage(Message):
 class HeartbeatMessage(Message):
     """Message used to check that the other endpoint is still available."""
 
-    def __init__(self):
+    def __init__(self, sender=None):
+        """`sender` is set when a client sends it, None when the server answers."""
         data_struct = DATA_STRUCTS[MessageType.HEARTBEAT]
-        data = HEADER_STRUCT.pack(MessageType.HEARTBEAT)
-        super().__init__(data, data_struct)
+        data = pack_header(MessageType.HEARTBEAT, sender)
+        super().__init__(data, data_struct, has_sender=sender is not None)
 
 
 class MapLoadMessage(Message):
@@ -278,20 +343,20 @@ class MapLoadMessage(Message):
 class MapLoadResponse(Message):
     """Acknowledgement sent by a client after loading a map."""
 
-    def __init__(self, request_id):
+    def __init__(self, request_id, sender):
         if not isinstance(request_id, int):
             raise TypeError("request_id must be int")
 
         data_struct = DATA_STRUCTS[MessageType.MAP_LOAD_RESPONSE]
-        data = HEADER_STRUCT.pack(MessageType.MAP_LOAD_RESPONSE) + data_struct.pack(request_id)
-        super().__init__(data, data_struct)
+        data = pack_header(MessageType.MAP_LOAD_RESPONSE, sender) + data_struct.pack(request_id)
+        super().__init__(data, data_struct, has_sender=True)
         self.request_id = request_id
 
 
 class LeaveGameMessage(Message):
     """Message sent by a client when leaving the game."""
 
-    def __init__(self):
+    def __init__(self, sender):
         data_struct = DATA_STRUCTS[MessageType.LEAVE_GAME]
-        data = HEADER_STRUCT.pack(MessageType.LEAVE_GAME)
-        super().__init__(data, data_struct)
+        data = pack_header(MessageType.LEAVE_GAME, sender)
+        super().__init__(data, data_struct, has_sender=True)

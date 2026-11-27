@@ -1,11 +1,14 @@
+import logging
 from socket import SOCK_STREAM, socket
-from struct import Struct
+from struct import Struct, error as StructError
 
 from common.messages import (
     ARRAY_LENGTH_STRUCT,
+    CLIENT_MESSAGE_TYPES,
     DATA_STRUCTS,
-    PROP_DATA_STRUCT,
     HEADER_STRUCT,
+    PLAYER_NAME_STRUCT,
+    PROP_DATA_STRUCT,
     HeartbeatMessage,
     LeaveGameMessage,
     MapLoadMessage,
@@ -18,14 +21,16 @@ from common.messages import (
     ReadyStateMessage,
     RegisterMessage,
     RegisterResponse,
+    SERVER_MESSAGE_TYPES,
+    has_named_header,
 )
 
 class Protocol:
     """Helpers for creating and sending protocol messages."""
 
     @staticmethod
-    def register(name: bytes, request_id: int) -> RegisterMessage:
-        return RegisterMessage(name, request_id)
+    def register(name: bytes) -> RegisterMessage:
+        return RegisterMessage(name)
 
     @staticmethod
     def register_response(request_id: int, response_code: int) -> RegisterResponse:
@@ -36,8 +41,8 @@ class Protocol:
         return PlayerListUpdateMessage(players)
 
     @staticmethod
-    def ready_state(ready: bool) -> ReadyStateMessage:
-        return ReadyStateMessage(ready)
+    def ready_state(ready: bool, sender: bytes) -> ReadyStateMessage:
+        return ReadyStateMessage(ready, sender)
 
     @staticmethod
     def player_role_assign(roles) -> PlayerRoleAssignMessage:
@@ -60,20 +65,20 @@ class Protocol:
         )
 
     @staticmethod
-    def heartbeat() -> HeartbeatMessage:
-        return HeartbeatMessage()
+    def heartbeat(sender=None) -> HeartbeatMessage:
+        return HeartbeatMessage(sender)
 
     @staticmethod
-    def leave_game() -> LeaveGameMessage:
-        return LeaveGameMessage()
+    def leave_game(sender: bytes) -> LeaveGameMessage:
+        return LeaveGameMessage(sender)
 
     @staticmethod
     def map_load(props, request_id=1) -> MapLoadMessage:
         return MapLoadMessage(props, request_id)
 
     @staticmethod
-    def map_load_response(request_id) -> MapLoadResponse:
-        return MapLoadResponse(request_id)
+    def map_load_response(request_id, sender: bytes) -> MapLoadResponse:
+        return MapLoadResponse(request_id, sender)
 
     @staticmethod
     def send_message(connection, message: Message) -> None:
@@ -83,7 +88,26 @@ class Protocol:
         connection.send(message.pack())
 
     @staticmethod
-    def receive_message(connection) -> Message:
+    def receive_message(connection, from_client: bool = False) -> Message | None:
+        """Receive one message.
+
+        `from_client` must be True on the server (messages come from clients and
+        carry the sender's name in the header) and False on the client.
+
+        Returns None if the message is invalid (unknown type, wrong direction,
+        bad size or contents): it is logged and dropped instead of raising, so a
+        peer cannot crash the receiver by sending garbage. Raises BlockingIOError
+        when there is nothing to read and ConnectionError when a TCP peer closes.
+        """
+        connection.begin_message()
+        try:
+            return Protocol._parse_message(connection, from_client)
+        except (ValueError, TypeError, StructError) as error:
+            logging.warning(f"Dropped invalid message from {connection.address}: {error}")
+            return None
+
+    @staticmethod
+    def _parse_message(connection, from_client: bool) -> Message:
         header = Protocol._receive_exact(connection, HEADER_STRUCT.size)
         (message_type_value,) = HEADER_STRUCT.unpack(header)
 
@@ -93,6 +117,17 @@ class Protocol:
             raise ValueError(
                 f"unsupported message type: {message_type_value}"
             ) from error
+
+        sender = None
+        if has_named_header(message_type, from_client):
+            name = Protocol._receive_exact(connection, PLAYER_NAME_STRUCT.size)
+            header += name
+            sender = PLAYER_NAME_STRUCT.unpack(name)[0].rstrip(bytes(1))
+
+        if from_client and message_type in SERVER_MESSAGE_TYPES:
+            raise ValueError(f"client sent server-only message: {message_type.name}")
+        if not from_client and message_type in CLIENT_MESSAGE_TYPES:
+            raise ValueError(f"server sent client-only message: {message_type.name}")
 
         data_struct = DATA_STRUCTS.get(message_type)
         if message_type is MessageType.PLAYER_LIST_UPDATE:
@@ -120,16 +155,18 @@ class Protocol:
             raise ValueError(f"unsupported message type: {message_type.name}")
 
         payload = Protocol._receive_exact(connection, data_struct.size)
+        if message_type is MessageType.REGISTER:
+            return RegisterMessage(sender)
         if message_type is MessageType.READY_STATE:
             (ready,) = data_struct.unpack(payload)
-            return ReadyStateMessage(ready)
+            return ReadyStateMessage(ready, sender)
         if message_type is MessageType.MAP_LOAD_RESPONSE:
             (request_id,) = data_struct.unpack(payload)
-            return MapLoadResponse(request_id)
+            return MapLoadResponse(request_id, sender)
         if message_type is MessageType.PLAYER_STATE_UPDATE:
-            name, x, y, r, g, b, morphed, morph_width, morph_height = data_struct.unpack(payload)
+            x, y, r, g, b, morphed, morph_width, morph_height = data_struct.unpack(payload)
             return PlayerStateUpdateMessage(
-                name,
+                sender,
                 x,
                 y,
                 r,
@@ -140,10 +177,10 @@ class Protocol:
                 morph_height,
             )
         if message_type is MessageType.HEARTBEAT:
-            return HeartbeatMessage()
+            return HeartbeatMessage(sender)
         if message_type is MessageType.LEAVE_GAME:
-            return LeaveGameMessage()
-        return Message(header + payload, data_struct)
+            return LeaveGameMessage(sender)
+        return Message(header + payload, data_struct, sender is not None)
 
     @staticmethod
     def _receive_exact(connection, size: int) -> bytes:
@@ -179,6 +216,22 @@ class Connection:
             raise ValueError("UDP connection has no destination address")
         self.sock.sendto(data, self.address)
 
+    def begin_message(self) -> None:
+        """Prepare to read a new message.
+
+        For UDP, one datagram holds exactly one message: this loads the next
+        datagram and discards anything left over from the previous one, so a
+        malformed datagram can never bleed into the next message. Raises
+        BlockingIOError if no datagram is waiting on a non-blocking socket.
+        """
+        if self.is_tcp:
+            return
+
+        self._pending.clear()
+        data, address = self.sock.recvfrom(65535)
+        self.address = address
+        self._pending.extend(data)
+
     def receive(self, size: int) -> bytes:
         if size <= 0:
             return b""
@@ -191,10 +244,7 @@ class Connection:
         if self.is_tcp:
             return self.sock.recv(size)
 
-        data, address = self.sock.recvfrom(65535)
-        self.address = address
-        self._pending.extend(data)
-        return self.receive(size)
+        raise ValueError("datagram ended before the message was complete")
 
     def setblocking(self, flag: bool) -> None:
         self.sock.setblocking(flag)
