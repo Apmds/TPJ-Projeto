@@ -53,6 +53,9 @@ class GameWorld:
     def update(self, dt: float) -> None:
         self.controller.update()
         self.player.update(dt)
+        # Remote players have no input; update advances their animations
+        for player in self.players.values():
+            player.update(dt)
 
 
     def handle_message_event(self, event: Event) -> bool:
