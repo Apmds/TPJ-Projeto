@@ -3,6 +3,7 @@ from __future__ import annotations
 import pygame
 
 from client.animation.animation import Animation
+from client.renderer import Renderer
 
 
 class AnimationPlayer:
@@ -63,7 +64,8 @@ class AnimationPlayer:
             return None
         return animation.get_frame(animation.frame_index_at(self._time))
 
-    def draw(self, surface: pygame.Surface, center) -> None:
+    def draw(self, center) -> None:
+        """Draw the current frame centered on world position `center`."""
         frame = self.frame
         if frame is not None:
-            surface.blit(frame, frame.get_rect(center=(int(center[0]), int(center[1]))))
+            Renderer.get_instance().blit_centered(frame, (int(center[0]), int(center[1])))

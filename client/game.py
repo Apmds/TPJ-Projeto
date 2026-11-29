@@ -1,14 +1,14 @@
 from client.menus.main_menu import MainMenu
 from client.menus.game_menu import GameMenu
 from client.menus.waiting_menu import WaitingMenu
-import pygame
 from client.event_manager import Event, EventManager, EventType
+from client.renderer import Renderer
 
 class Game:
     def __init__(self, player_name="Player"):
-        self.screen = pygame.display.set_mode((1280, 720))
+        self.renderer = Renderer.get_instance()
+        self.renderer.init_display((1280, 720))
         self.player_name = player_name
-        self.clock = pygame.time.Clock()
         self.running = False
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.QUIT, self.handle_quit)
@@ -27,11 +27,9 @@ class Game:
 
             self.update()
 
+            self.renderer.begin_frame((0, 0, 0))
             self.draw()
-
-            pygame.display.flip()
-
-            self.clock.tick(60)
+            self.renderer.end_frame(60)
 
     def change_menu(self, menu):
         self.current_menu.close()
@@ -44,7 +42,7 @@ class Game:
         self.current_menu.update()
 
     def draw(self):
-        self.current_menu.draw(self.screen)
+        self.current_menu.draw()
 
     def handle_quit(self, event: Event) -> bool:
         if isinstance(self.current_menu, (GameMenu, WaitingMenu)):

@@ -1,6 +1,7 @@
 import pygame
 
 from client.event_manager import Event, EventManager, EventType, EventKeys
+from client.renderer import Font, Renderer
 
 
 class TextBox:
@@ -17,7 +18,8 @@ class TextBox:
         self.text = ""
         self.cursor_position = 0
         self.focused = False
-        self.font = pygame.font.Font(size=30)
+        self.font = Font(size=30)
+        self.renderer = Renderer.get_instance()
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(
             EventType.MOUSEBUTTONDOWN, self._handle_mouse_down, priority=100
@@ -81,22 +83,24 @@ class TextBox:
         self.cursor_position += len(text)
         return True
 
-    def draw(self, display: pygame.Surface) -> None:
+    def draw(self) -> None:
         background_color = pygame.Color(35, 35, 35)
         border_color = pygame.Color(0, 255, 0) if self.focused else pygame.Color(100, 100, 100)
-        pygame.draw.rect(display, background_color, self.rect)
-        pygame.draw.rect(display, border_color, self.rect, width=2)
+        self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
+        self.renderer.draw_rect(border_color, self.rect.topleft, self.rect.size, width=2, ui=True)
 
         displayed_text = self.text or self.placeholder
         text_color = pygame.Color(255, 255, 255) if self.text else pygame.Color(150, 150, 150)
-        text_surface = self.font.render(displayed_text, antialias=True, color=text_color)
         text_area = self.rect.inflate(-12, -6)
-        display.blit(text_surface, (text_area.x, text_area.centery - text_surface.get_height() / 2))
+        text_height = self.font.measure(displayed_text).y
+        self.renderer.draw_text(
+            self.font, displayed_text, (text_area.x, text_area.centery - text_height / 2), text_color, ui=True
+        )
 
         if self.focused and (pygame.time.get_ticks() // 500) % 2 == 0:
-            cursor_text = self.font.render(self.text[: self.cursor_position], antialias=True, color=text_color)
-            cursor_x = text_area.x + cursor_text.get_width()
-            pygame.draw.line(display, border_color, (cursor_x, text_area.top), (cursor_x, text_area.bottom), 2)
+            cursor_x = text_area.x + self.font.measure(self.text[: self.cursor_position]).x
+            # 2px-wide cursor bar
+            self.renderer.draw_rect(border_color, (cursor_x - 1, text_area.top), (2, text_area.height), ui=True)
 
     def update(self) -> None:
         pass

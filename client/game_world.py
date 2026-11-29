@@ -84,14 +84,14 @@ class GameWorld:
 
         return False
 
-    def draw(self, display, local_player_name: str) -> None:
-        self.prop_manager.draw(display)
+    def draw(self, local_player_name: str) -> None:
+        self.prop_manager.draw()
 
         for name, player in self.players.items():
             if name != local_player_name:
-                player.draw(display)
+                player.draw()
 
-        self.player.draw(display)
+        self.player.draw()
 
     def close(self) -> None:
         self.event_manager.unregister_handler(EventType.KEYDOWN, self.handle_keydown)
