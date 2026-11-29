@@ -9,7 +9,7 @@ BACKGROUND = (255, 255, 255)
 KINDS = {WALL: "wall", GROUND: "ground", BACKGROUND: "background"}
 
 # where each kind sits in the tileset image: (column, row)
-TILE_CELLS = {"ground": (1, 1), "wall": (1, 0), "background": (0, 3)}
+TILE_CELLS = {"ground": (1, 1), "background": (0, 3)}
 
 # The wall uses a 3x3 autotile: perimeter cells are edges and corners
 WALL_TILE_CELLS = {
@@ -24,8 +24,23 @@ WALL_TILE_CELLS = {
     "bottom_right": (2, 2),
 }
 
-# if the window becomes resizable, space with no tiles will be filled with this color
-FILL_COLOR = (20, 20, 30)
+# which wall piece to use based on the background tiles around it
+# every neighbor tile that is background adds a number to the total
+# north adds 1, east adds 2, south adds 4 and west adds 8
+WALL_MASKS = {
+    0: "center",         # no neighbor is background
+    1: "top",            # one neighbor is background
+    2: "right",
+    4: "bottom",
+    8: "left",
+    9: "top_left",       # two neighbors are background, top and left
+    3: "top_right",      # top and right
+    12: "bottom_left",   # bottom and left
+    6: "bottom_right",   # bottom and right
+}
+
+# if the window becomes resizable, space with no tiles will be filled with this color (water color)
+FILL_COLOR = (155, 212, 195)
 
 
 class GameMap:
@@ -58,33 +73,24 @@ class GameMap:
             images[f"wall_{variant}"] = pygame.transform.scale(cell, (TILE, TILE))
         return images
 
+    def _is_background(self, row, col):
+        # anything outside the map counts as background
+        return (not (0 <= row < self.rows and 0 <= col < self.cols)
+                or self.tiles[row][col] == "background")
+
     def _wall_variant(self, row, col):
         # what tiles to look at next to the wall (background) or considering the edge of the map as background 
-        north_background = row == 0 or self.tiles[row - 1][col] == "background"
-        east_background = col + 1 == self.cols or self.tiles[row][col + 1] == "background"
-        south_background = row + 1 == self.rows or self.tiles[row + 1][col] == "background"
-        west_background = col == 0 or self.tiles[row][col - 1] == "background"
+        mask = (self._is_background(row - 1, col) * 1      # top
+                + self._is_background(row, col + 1) * 2    # right
+                + self._is_background(row + 1, col) * 4    # bottom
+                + self._is_background(row, col - 1) * 8)   # left
 
-        # Determine the wall variant based on the surrounding tiles - corners first 
-        # by checking if there is contact with two background tiles at the same time
-        # then edges with only one background tile 
-        if north_background and west_background:
-            return "top_left"
-        if north_background and east_background:
-            return "top_right"
-        if south_background and west_background:
-            return "bottom_left"
-        if south_background and east_background:
-            return "bottom_right"
-        if north_background:
-            return "top"
-        if east_background:
-            return "right"
-        if south_background:
-            return "bottom"
-        if west_background:
-            return "left"
-        return "center"
+        variant = WALL_MASKS.get(mask)
+        if variant is None:
+            # the tileset has no piece for this combination, so report it and use the center piece
+            print(f"[map] no wall piece for neighbor mask {mask} at tile ({col}, {row})")
+            return "center"
+        return variant
 
     def _build_image(self):
         surf = pygame.Surface((self.width, self.height))
