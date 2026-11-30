@@ -1,5 +1,7 @@
 import pygame
 
+from client.renderer import Renderer
+
 TILE = 32           # game units per tile
 SHEET_TILE = 16     # pixels per tile in the tileset image (drawn at 2x)
 
@@ -46,6 +48,7 @@ FILL_COLOR = (155, 212, 195)
 class GameMap:
     def __init__(self, image_path, tileset_path):
         data = pygame.image.load(image_path)
+        self.renderer = Renderer.get_instance()
         self.cols, self.rows = data.get_size()
         self.width, self.height = self.cols * TILE, self.rows * TILE
 
@@ -105,6 +108,6 @@ class GameMap:
                 surf.blit(image, (c * TILE, r * TILE))
         return surf.convert()
 
-    def draw(self, surface):
-        surface.fill(FILL_COLOR)
-        surface.blit(self.image, (0, 0))
+    def draw(self):
+        self.renderer.display.fill(FILL_COLOR)
+        self.renderer.blit(self.image, (0, 0))

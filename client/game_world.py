@@ -12,8 +12,8 @@ from client.player.controller import PlayerController
 from client.player.player import Player
 from client.props.prop import Prop
 from client.props.prop_manager import PropManager
-from pathlib import Path          # new import
-from game_map import GameMap      # new import
+from pathlib import Path
+from game_map import GameMap
 
 
 MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"   
@@ -21,7 +21,7 @@ TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset
 
 class GameWorld:
     def __init__(self):
-        self.map = GameMap(MAP_PATH, TILESET_PATH) # new
+        self.map = GameMap(MAP_PATH, TILESET_PATH)
         self.player = Player(
             randint(100, 1180),
             randint(100, 620),
@@ -102,7 +102,7 @@ class GameWorld:
         return False
 
     def draw(self, local_player_name: str) -> None:
-        self.map.draw(display) # new
+        self.map.draw()
         self.prop_manager.draw()
 
         for name, player in self.players.items():
