@@ -3,13 +3,15 @@ import pygame
 from common.messages import MessageType
 from client.event_manager import Event, EventManager, EventType
 from client.network_client import NetworkClient
+from client.renderer import Font, Renderer
 from .menu import Menu
 from client.ui.button import Button
 
 
 class WaitingMenu(Menu):
     def __init__(self, player_name="Player"):
-        self.title_font = pygame.font.Font(size=30)
+        self.renderer = Renderer.get_instance()
+        self.title_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.players: dict[str, bool] = {}
         self.event_manager = EventManager.get_instance()
@@ -23,18 +25,17 @@ class WaitingMenu(Menu):
             Button(pygame.Color(0, 255, 0), "Ready", pygame.Vector2(100, 20), pygame.Vector2(60, 30)),
         ]
 
-    def draw(self, display: pygame.Surface):
-        display.fill((0, 0, 0))
-        title = self.title_font.render("Waiting room", True, pygame.Color(255, 0, 0))
-        display.blit(title, (20, 70))
+    def draw(self):
+        self.renderer.draw_text(self.title_font, "Waiting room", (20, 70), pygame.Color(255, 0, 0), ui=True)
 
         for index, (name, ready) in enumerate(self.players.items()):
             status = "Ready" if ready else "Not ready"
-            text = self.title_font.render(f"{name}: {status}", True, pygame.Color(255, 255, 255))
-            display.blit(text, (20, 120 + index * 40))
+            self.renderer.draw_text(
+                self.title_font, f"{name}: {status}", (20, 120 + index * 40), pygame.Color(255, 255, 255), ui=True
+            )
 
         for button in self.buttons:
-            button.draw(display)
+            button.draw()
 
     def update(self):
         for button in self.buttons:

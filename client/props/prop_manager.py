@@ -28,6 +28,6 @@ class PropManager:
         for prop in self.props:
             prop.update(dt)
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def draw(self) -> None:
         for prop in self.props:
-            prop.draw(surface)
+            prop.draw()

@@ -1,15 +1,16 @@
-import pygame
 import sys
 
 from client.game import Game
+from client.renderer import Renderer
 
 def main():
-    pygame.init()
+    renderer = Renderer.get_instance()
+    renderer.init()
     player_name = sys.argv[1] if len(sys.argv) > 1 else "Player"
     game = Game(player_name)
     game.run()
 
-    pygame.quit()
+    renderer.quit()
 
 
 
