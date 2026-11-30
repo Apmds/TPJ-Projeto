@@ -1,9 +1,12 @@
+import math
 from random import randint
 
 import pygame
 
 from common.messages import Message, MessageType
 from common.prop_data import PropData
+from client.camera import Camera
+from client.renderer import Renderer
 from client.event_manager import Event, EventManager, EventType, EventKeys
 from client.player.controller import PlayerController
 from client.player.player import Player
@@ -24,6 +27,11 @@ class GameWorld:
         self.event_manager.register_handler(EventType.KEYDOWN, self.handle_keydown)
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
         self.props = self.prop_manager.props
+
+        self.renderer = Renderer.get_instance()
+        self.camera = Camera(self.renderer.display.size, self.player.position, 2)
+        self.camera_follow_speed = 8.0
+        self.renderer.attach_camera(self.camera)
 
     def get_nearest_prop(self) -> Prop | None:
         return self.prop_manager.find_nearest(self.player.position)
@@ -50,11 +58,14 @@ class GameWorld:
     def update(self, dt: float) -> None:
         self.controller.update()
         self.player.update(dt)
-        # Remote players have no input; update advances their animations
         for player in self.players.values():
             player.update(dt)
         self.prop_manager.update(dt)
+        self.update_camera(dt)
 
+    def update_camera(self, dt: float) -> None:
+        smoothing = 1 - math.exp(-self.camera_follow_speed * dt)
+        self.camera.follow(self.player.position, smoothing)
 
     def handle_message_event(self, event: Event) -> bool:
         message = event.get("message")
@@ -84,15 +95,17 @@ class GameWorld:
 
         return False
 
-    def draw(self, display, local_player_name: str) -> None:
-        self.prop_manager.draw(display)
+    def draw(self, local_player_name: str) -> None:
+        self.prop_manager.draw()
 
         for name, player in self.players.items():
             if name != local_player_name:
-                player.draw(display)
+                player.draw()
 
-        self.player.draw(display)
+        self.player.draw()
 
     def close(self) -> None:
+        if self.renderer.camera is self.camera:
+            self.renderer.detach_camera()
         self.event_manager.unregister_handler(EventType.KEYDOWN, self.handle_keydown)
         self.event_manager.unregister_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)

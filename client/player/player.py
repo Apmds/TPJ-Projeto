@@ -157,12 +157,12 @@ class Player:
 
         self.morph_type = prop.type_id
 
-    def draw(self, surface):
+    def draw(self):
         if self.morph_animation_player is not None:
-            self.morph_animation_player.draw(surface, self.position)
+            self.morph_animation_player.draw(self.position)
             return
 
-        self.animation_player.draw(surface, self.position)
+        self.animation_player.draw(self.position)
 
     @property
     def ready(self) -> bool:

@@ -1,6 +1,7 @@
 import pygame
 from common.fsm import FSM, State, Transition
 from client.event_manager import Event, EventManager, EventType
+from client.renderer import Font, Renderer
 
 
 class ButtonState(State):
@@ -41,7 +42,8 @@ class Button:
         self.color = pygame.Color(color)
         self.rect = pygame.Rect(position.x, position.y, size.x, size.y)
 
-        self.font = pygame.font.Font(size=30)
+        self.font = Font(size=30)
+        self.renderer = Renderer.get_instance()
         self.event_manager = EventManager.get_instance()
 
         # FSM setup
@@ -70,16 +72,14 @@ class Button:
     def held_down(self) -> bool:
         return self.fsm.current == self.held_down_state
 
-    def draw(self, display: pygame.Surface):
+    def draw(self):
         if isinstance(self.fsm.current, ButtonState):
             background_color = self.fsm.current.get_color(self.color)
         else:
             background_color = pygame.Color(self.color)
 
-        pygame.draw.rect(display, background_color, self.rect)
-
-        text_surf = self.font.render(self.text, antialias=True, color=pygame.color.Color(255, 255, 255))
-        display.blit(text_surf, self.rect)
+        self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
+        self.renderer.draw_text(self.font, self.text, self.rect.topleft, pygame.Color(255, 255, 255), ui=True)
 
     def update(self):
         mouse_pos = pygame.mouse.get_pos()

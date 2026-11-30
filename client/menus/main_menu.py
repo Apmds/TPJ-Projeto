@@ -2,9 +2,12 @@ from .menu import Menu
 from client.ui.button import Button
 import pygame
 
+from client.renderer import Font, Renderer
+
 class MainMenu(Menu):
     def __init__(self):
-        self.title_font = pygame.font.Font(size=30)
+        self.renderer = Renderer.get_instance()
+        self.title_font = Font(size=30)
 
         self.buttons = [
             Button(pygame.color.Color(0, 255, 0), "Play", pygame.Vector2(20, 20), pygame.Vector2(50, 30)),
@@ -12,13 +15,11 @@ class MainMenu(Menu):
             Button(pygame.color.Color(0, 255, 0), "Quit", pygame.Vector2(20, 140), pygame.Vector2(50, 30))
         ]
 
-    def draw(self, display: pygame.Surface):
-        display.fill((0, 0, 0))
-        title_surf = self.title_font.render("Very cool game", antialias=True, color=pygame.color.Color(255, 0, 0))
-        display.blit(title_surf, (1280/2, 720/2))
+    def draw(self):
+        self.renderer.draw_text(self.title_font, "Very cool game", (1280/2, 720/2), pygame.Color(255, 0, 0), ui=True)
 
         for button in self.buttons:
-            button.draw(display)
+            button.draw()
 
     def update(self):
         for button in self.buttons:

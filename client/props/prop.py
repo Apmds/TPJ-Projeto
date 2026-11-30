@@ -81,5 +81,5 @@ class Prop:
     def update(self, dt: float) -> None:
         self.animation_player.update(dt)
 
-    def draw(self, surface: pygame.Surface) -> None:
-        self.animation_player.draw(surface, self.pos)
+    def draw(self) -> None:
+        self.animation_player.draw(self.pos)
