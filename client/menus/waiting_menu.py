@@ -1,10 +1,10 @@
 import pygame
 
-from common.protocol import MessageType
+from common.messages import MessageType
 from client.event_manager import Event, EventManager, EventType
 from client.network_client import NetworkClient
 from .menu import Menu
-from ui.button import Button
+from client.ui.button import Button
 
 
 class WaitingMenu(Menu):
@@ -14,6 +14,9 @@ class WaitingMenu(Menu):
         self.players: dict[str, bool] = {}
         self.event_manager = EventManager.get_instance()
         self.network = NetworkClient(self.player_name)
+        self.event_manager.register_handler(
+            EventType.MESSAGE_RECEIVED, self.handle_message_event, priority=10
+        )
 
         self.buttons = [
             Button(pygame.Color(0, 255, 0), "Back", pygame.Vector2(20, 100), pygame.Vector2(50, 30)),
@@ -38,17 +41,22 @@ class WaitingMenu(Menu):
             button.update()
 
         try:
-            messages = self.network.update()
+            self.network.update()
         except ConnectionError:
             self.connection_failed()
-            return
 
-        for message in messages:
-            if message.message_type is MessageType.PLAYER_LIST_UPDATE:
-                self.players = dict(message.players)
-            elif message.message_type is MessageType.PLAYER_ROLE_ASSIGN:
-                role = message.roles.get(self.player_name.decode("utf-8", errors="replace"))
-                self.event_manager.post(Event(EventType.GAME_STARTED, {"role": role}))
+    def handle_message_event(self, event: Event) -> bool:
+        message = event.get("message")
+        if message is None:
+            return False
+
+        if message.message_type is MessageType.PLAYER_LIST_UPDATE:
+            self.players = dict(message.players)
+        elif message.message_type is MessageType.PLAYER_ROLE_ASSIGN:
+            role = message.roles.get(self.player_name.decode("utf-8", errors="replace"))
+            self.event_manager.post(Event(EventType.GAME_STARTED, {"role": role}))
+            return True
+        return False
 
     def set_ready(self):
         self.network.set_ready()
@@ -73,4 +81,5 @@ class WaitingMenu(Menu):
         self.event_manager.post(Event(EventType.CONNECTION_FAILED))
 
     def close(self):
+        self.event_manager.unregister_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
         self.leave()

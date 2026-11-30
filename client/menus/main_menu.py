@@ -1,5 +1,5 @@
 from .menu import Menu
-from ui.button import Button
+from client.ui.button import Button
 import pygame
 
 class MainMenu(Menu):

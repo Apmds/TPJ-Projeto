@@ -1,247 +1,36 @@
-from enum import IntEnum
-from struct import Struct
+import logging
 from socket import SOCK_STREAM, socket
+from struct import Struct, error as StructError
 
-HEADER_STRUCT = Struct("<B")
-
-class MessageType(IntEnum):
-    UNKNOWN = 0
-    REGISTER = 1
-    REGISTER_RESPONSE = 2
-    PLAYER_STATE_UPDATE = 3
-    PLAYER_LIST_UPDATE = 4
-    HEARTBEAT = 5
-    LEAVE_GAME = 6
-    READY_STATE = 7
-    PLAYER_ROLE_ASSIGN = 8
-
-
-class PlayerRole(IntEnum):
-    HIDER = 0
-    SEEKER = 1
-
-
-class RegisterResponseCode(IntEnum):
-    OK = 0
-    DUPLICATE_USERNAME = 1
-
-
-ARRAY_LENGTH_STRUCT = Struct("<H")
-PLAYER_NAME_STRUCT = Struct("<16s")
-PLAYER_DATA_STRUCT = Struct("<16sddBBB") # Name, x, y, color.r, color.g, color.b
-
-DATA_STRUCTS = {
-    MessageType.REGISTER: Struct("<H16s"),
-    MessageType.REGISTER_RESPONSE: Struct("<HB"),
-    MessageType.PLAYER_STATE_UPDATE: PLAYER_DATA_STRUCT,
-    MessageType.HEARTBEAT: Struct("<"),
-    MessageType.LEAVE_GAME: Struct("<"),
-    MessageType.READY_STATE: Struct("<?"),
-}
-
-
-class Message:
-    """Base class for messages."""
-
-    def __init__(self, data: bytes, data_struct: Struct):
-        if not isinstance(data, bytes):
-            raise TypeError("data must be bytes")
-        if not isinstance(data_struct, Struct):
-            raise TypeError("data_struct must be a Struct")
-
-        expected_size = HEADER_STRUCT.size + data_struct.size
-        if len(data) != expected_size:
-            raise ValueError(
-                f"invalid message size: expected {expected_size} bytes, got {len(data)}"
-            )
-
-        (header,) = HEADER_STRUCT.unpack_from(data, 0)
-        self.message_type = MessageType(header)
-        self.data_struct = data_struct
-        self.data = data_struct.unpack(data[HEADER_STRUCT.size:])
-
-    def pack(self) -> bytes:
-        """Encode the header and payload into bytes."""
-        return HEADER_STRUCT.pack(self.message_type) + self.data_struct.pack(*self.data)
-
-    def print(self) -> None:
-        """Decode and print the message contents."""
-        print(f"Message(type={self.message_type.name}, data={self.data})")
-
-
-class RegisterMessage(Message):
-    """Message sent by the client to register."""
-
-    def __init__(self, name, request_id):
-        data_struct = DATA_STRUCTS[MessageType.REGISTER]
-        data = HEADER_STRUCT.pack(MessageType.REGISTER) + data_struct.pack(request_id, name)
-        super().__init__(data, data_struct)
-
-        self.name = name
-        self.request_id = request_id
-
-
-class RegisterResponse(Message):
-    """Answer to RegisterMessage."""
-
-    def __init__(self, request_id, response_code):
-            data_struct = DATA_STRUCTS[MessageType.REGISTER_RESPONSE]
-            data = HEADER_STRUCT.pack(MessageType.REGISTER_RESPONSE) + data_struct.pack(
-                request_id, response_code
-            )
-            super().__init__(data, data_struct)
-
-            self.request_id = request_id
-            self.response_code = response_code
-
-class PlayerRoleAssignMessage(Message):
-    """Message sent by the server to assign roles to all players."""
-
-    def __init__(self, roles):
-        if len(roles) > 0xFFFF:
-            raise ValueError("too many players")
-
-        encoded_roles = []
-        for name, role in roles:
-            encoded_roles.append((PlayerListUpdateMessage._encode_player_name(name), PlayerRole(role).value))
-
-        data_struct = Struct("<H" + "16sB" * len(encoded_roles))
-        data = HEADER_STRUCT.pack(MessageType.PLAYER_ROLE_ASSIGN) + data_struct.pack(
-            len(encoded_roles), *(value for item in encoded_roles for value in item)
-        )
-        super().__init__(data, data_struct)
-        self.roles = {
-            name.rstrip(bytes(1)).decode("utf-8", errors="replace"): role
-            for name, role in encoded_roles
-        }
-
-    @classmethod
-    def from_bytes(cls, data: bytes):
-        if len(data) < HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size:
-            raise ValueError("invalid player role message size")
-
-        (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, HEADER_STRUCT.size)
-        expected_size = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size + count * 17
-        if len(data) != expected_size:
-            raise ValueError(
-                f"invalid player role message size: expected {expected_size} bytes, got {len(data)}"
-            )
-
-        offset = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size
-        roles = []
-        for index in range(count):
-            name_offset = offset + index * 17
-            name = PLAYER_NAME_STRUCT.unpack_from(data, name_offset)[0]
-            role = data[name_offset + 16]
-            roles.append((name, role))
-        return cls(roles)
-
-
-class ReadyStateMessage(Message):
-    """Message sent by a client to set its ready status."""
-
-    def __init__(self, ready: bool):
-        if not isinstance(ready, bool):
-            raise TypeError("ready must be bool")
-
-        data_struct = DATA_STRUCTS[MessageType.READY_STATE]
-        data = HEADER_STRUCT.pack(MessageType.READY_STATE) + data_struct.pack(ready)
-        super().__init__(data, data_struct)
-        self.ready = ready
-
-class PlayerListUpdateMessage(Message):
-    """Message sent by the server to update the list of players."""
-
-
-    def __init__(self, players):
-        if len(players) > 0xFFFF:
-            raise ValueError("too many players")
-
-        encoded_players = []
-        for player in players:
-            if isinstance(player, tuple):
-                name, ready = player
-            else:
-                name, ready = player, False
-            encoded_players.append((self._encode_player_name(name), bool(ready)))
-
-        data_struct = Struct("<H" + "16s?" * len(encoded_players))
-        data = HEADER_STRUCT.pack(MessageType.PLAYER_LIST_UPDATE) + data_struct.pack(
-            len(encoded_players), *(value for item in encoded_players for value in item)
-        )
-        super().__init__(data, data_struct)
-        self.players = [
-            (name.rstrip(bytes(1)).decode("utf-8", errors="replace"), ready)
-            for name, ready in encoded_players
-        ]
-
-    @staticmethod
-    def _encode_player_name(player) -> bytes:
-        if isinstance(player, str):
-            player = player.encode("utf-8")
-        if not isinstance(player, bytes):
-            raise TypeError("player names must be str or bytes")
-        return player[:PLAYER_NAME_STRUCT.size].ljust(PLAYER_NAME_STRUCT.size, bytes(1))
-
-    @classmethod
-    def from_bytes(cls, data: bytes):
-        if len(data) < HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size:
-            raise ValueError("invalid player list message size")
-
-        (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, HEADER_STRUCT.size)
-        expected_size = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size + count * 17
-        if len(data) != expected_size:
-            raise ValueError(
-                f"invalid player list message size: expected {expected_size} bytes, got {len(data)}"
-            )
-
-        players_offset = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size
-        players = []
-        for index in range(count):
-            offset = players_offset + index * 17
-            name = PLAYER_NAME_STRUCT.unpack_from(data, offset)[0]
-            ready = bool(data[offset + 16])
-            players.append((name, ready))
-        return cls(players)
-
-class PlayerStateUpdateMessage(Message):
-    """Message sent by the client or server to update the state of a set of players."""
-
-    def __init__(self, name, x, y, r, g, b):
-        data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
-        data = HEADER_STRUCT.pack(MessageType.PLAYER_STATE_UPDATE) + data_struct.pack(
-            name, x, y, r, g, b
-        )
-        super().__init__(data, data_struct)
-
-        self.name = name.rstrip(bytes(1)) if isinstance(name, bytes) else name
-        self.position = (x, y)
-        self.color = (r, g, b)
-
-
-class HeartbeatMessage(Message):
-    """Message used to check that the other endpoint is still available."""
-
-    def __init__(self):
-        data_struct = DATA_STRUCTS[MessageType.HEARTBEAT]
-        data = HEADER_STRUCT.pack(MessageType.HEARTBEAT)
-        super().__init__(data, data_struct)
-
-
-class LeaveGameMessage(Message):
-    """Message sent by a client when leaving the game."""
-
-    def __init__(self):
-        data_struct = DATA_STRUCTS[MessageType.LEAVE_GAME]
-        data = HEADER_STRUCT.pack(MessageType.LEAVE_GAME)
-        super().__init__(data, data_struct)
+from common.messages import (
+    ARRAY_LENGTH_STRUCT,
+    CLIENT_MESSAGE_TYPES,
+    DATA_STRUCTS,
+    HEADER_STRUCT,
+    PLAYER_NAME_STRUCT,
+    PROP_DATA_STRUCT,
+    HeartbeatMessage,
+    LeaveGameMessage,
+    MapLoadMessage,
+    MapLoadResponse,
+    Message,
+    MessageType,
+    PlayerListUpdateMessage,
+    PlayerRoleAssignMessage,
+    PlayerStateUpdateMessage,
+    ReadyStateMessage,
+    RegisterMessage,
+    RegisterResponse,
+    SERVER_MESSAGE_TYPES,
+    has_named_header,
+)
 
 class Protocol:
     """Helpers for creating and sending protocol messages."""
 
     @staticmethod
-    def register(name: bytes, request_id: int) -> RegisterMessage:
-        return RegisterMessage(name, request_id)
+    def register(name: bytes) -> RegisterMessage:
+        return RegisterMessage(name)
 
     @staticmethod
     def register_response(request_id: int, response_code: int) -> RegisterResponse:
@@ -252,24 +41,37 @@ class Protocol:
         return PlayerListUpdateMessage(players)
 
     @staticmethod
-    def ready_state(ready: bool) -> ReadyStateMessage:
-        return ReadyStateMessage(ready)
+    def ready_state(ready: bool, sender: bytes) -> ReadyStateMessage:
+        return ReadyStateMessage(ready, sender)
 
     @staticmethod
     def player_role_assign(roles) -> PlayerRoleAssignMessage:
         return PlayerRoleAssignMessage(roles)
 
     @staticmethod
-    def player_state_update(name, x, y, r, g, b) -> PlayerStateUpdateMessage:
-        return PlayerStateUpdateMessage(name, x, y, r, g, b)
+    def player_state_update(
+        name,
+        x,
+        y,
+        morph_type=0,
+    ) -> PlayerStateUpdateMessage:
+        return PlayerStateUpdateMessage(name, x, y, morph_type)
 
     @staticmethod
-    def heartbeat() -> HeartbeatMessage:
-        return HeartbeatMessage()
+    def heartbeat(sender=None) -> HeartbeatMessage:
+        return HeartbeatMessage(sender)
 
     @staticmethod
-    def leave_game() -> LeaveGameMessage:
-        return LeaveGameMessage()
+    def leave_game(sender: bytes) -> LeaveGameMessage:
+        return LeaveGameMessage(sender)
+
+    @staticmethod
+    def map_load(props, request_id=1) -> MapLoadMessage:
+        return MapLoadMessage(props, request_id)
+
+    @staticmethod
+    def map_load_response(request_id, sender: bytes) -> MapLoadResponse:
+        return MapLoadResponse(request_id, sender)
 
     @staticmethod
     def send_message(connection, message: Message) -> None:
@@ -279,7 +81,26 @@ class Protocol:
         connection.send(message.pack())
 
     @staticmethod
-    def receive_message(connection) -> Message:
+    def receive_message(connection, from_client: bool = False) -> Message | None:
+        """Receive one message.
+
+        `from_client` must be True on the server (messages come from clients and
+        carry the sender's name in the header) and False on the client.
+
+        Returns None if the message is invalid (unknown type, wrong direction,
+        bad size or contents): it is logged and dropped instead of raising, so a
+        peer cannot crash the receiver by sending garbage. Raises BlockingIOError
+        when there is nothing to read and ConnectionError when a TCP peer closes.
+        """
+        connection.begin_message()
+        try:
+            return Protocol._parse_message(connection, from_client)
+        except (ValueError, TypeError, StructError) as error:
+            logging.warning(f"Dropped invalid message from {connection.address}: {error}")
+            return None
+
+    @staticmethod
+    def _parse_message(connection, from_client: bool) -> Message:
         header = Protocol._receive_exact(connection, HEADER_STRUCT.size)
         (message_type_value,) = HEADER_STRUCT.unpack(header)
 
@@ -289,6 +110,17 @@ class Protocol:
             raise ValueError(
                 f"unsupported message type: {message_type_value}"
             ) from error
+
+        sender = None
+        if has_named_header(message_type, from_client):
+            name = Protocol._receive_exact(connection, PLAYER_NAME_STRUCT.size)
+            header += name
+            sender = PLAYER_NAME_STRUCT.unpack(name)[0].rstrip(bytes(1))
+
+        if from_client and message_type in SERVER_MESSAGE_TYPES:
+            raise ValueError(f"client sent server-only message: {message_type.name}")
+        if not from_client and message_type in CLIENT_MESSAGE_TYPES:
+            raise ValueError(f"server sent client-only message: {message_type.name}")
 
         data_struct = DATA_STRUCTS.get(message_type)
         if message_type is MessageType.PLAYER_LIST_UPDATE:
@@ -303,21 +135,35 @@ class Protocol:
             payload = Protocol._receive_exact(connection, count * 17)
             return PlayerRoleAssignMessage.from_bytes(header + count_data + payload)
 
+        if message_type is MessageType.MAP_LOAD:
+            map_header = Protocol._receive_exact(connection, 4)
+            (_, count) = Struct("<HH").unpack(map_header)
+            props_payload = Protocol._receive_exact(
+                connection,
+                count * PROP_DATA_STRUCT.size,
+            )
+            return MapLoadMessage.from_bytes(header + map_header + props_payload)
+
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
 
         payload = Protocol._receive_exact(connection, data_struct.size)
+        if message_type is MessageType.REGISTER:
+            return RegisterMessage(sender)
         if message_type is MessageType.READY_STATE:
             (ready,) = data_struct.unpack(payload)
-            return ReadyStateMessage(ready)
+            return ReadyStateMessage(ready, sender)
+        if message_type is MessageType.MAP_LOAD_RESPONSE:
+            (request_id,) = data_struct.unpack(payload)
+            return MapLoadResponse(request_id, sender)
         if message_type is MessageType.PLAYER_STATE_UPDATE:
-            name, x, y, r, g, b = data_struct.unpack(payload)
-            return PlayerStateUpdateMessage(name, x, y, r, g, b)
+            x, y, morph_type = data_struct.unpack(payload)
+            return PlayerStateUpdateMessage(sender, x, y, morph_type)
         if message_type is MessageType.HEARTBEAT:
-            return HeartbeatMessage()
+            return HeartbeatMessage(sender)
         if message_type is MessageType.LEAVE_GAME:
-            return LeaveGameMessage()
-        return Message(header + payload, data_struct)
+            return LeaveGameMessage(sender)
+        return Message(header + payload, data_struct, sender is not None)
 
     @staticmethod
     def _receive_exact(connection, size: int) -> bytes:
@@ -353,6 +199,22 @@ class Connection:
             raise ValueError("UDP connection has no destination address")
         self.sock.sendto(data, self.address)
 
+    def begin_message(self) -> None:
+        """Prepare to read a new message.
+
+        For UDP, one datagram holds exactly one message: this loads the next
+        datagram and discards anything left over from the previous one, so a
+        malformed datagram can never bleed into the next message. Raises
+        BlockingIOError if no datagram is waiting on a non-blocking socket.
+        """
+        if self.is_tcp:
+            return
+
+        self._pending.clear()
+        data, address = self.sock.recvfrom(65535)
+        self.address = address
+        self._pending.extend(data)
+
     def receive(self, size: int) -> bytes:
         if size <= 0:
             return b""
@@ -365,10 +227,7 @@ class Connection:
         if self.is_tcp:
             return self.sock.recv(size)
 
-        data, address = self.sock.recvfrom(65535)
-        self.address = address
-        self._pending.extend(data)
-        return self.receive(size)
+        raise ValueError("datagram ended before the message was complete")
 
     def setblocking(self, flag: bool) -> None:
         self.sock.setblocking(flag)

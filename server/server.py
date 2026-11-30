@@ -4,8 +4,11 @@ import logging
 import time
 import random
 
-from common.protocol import Connection, MessageType, Protocol, RegisterResponseCode, PlayerRole
-from player_data import PlayerData
+from common.protocol import Connection, Protocol
+from common.messages import MessageType, RegisterResponseCode, PlayerRole
+from common.player_data import PlayerData
+from common.prop_data import PropData
+from common.prop_types import PROP_TYPES, PropTypeId
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -25,6 +28,11 @@ class Server:
         self.connections: dict[tuple[str, int], Connection] = {}
         self.last_activity: dict[Connection, float] = {}
         self.client_timeout = 5.0
+        self.map_request_id = 1
+        self.props = [
+            PropData(random.randint(40, 1240), random.randint(40, 680), random.choice(list(PROP_TYPES)))
+            for _ in range(12)
+        ]
         self.connection = Connection(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         self.connection.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
@@ -54,7 +62,7 @@ class Server:
     def read(self, sock: socket, mask):
         '''Called when a socket has sent a message to the server.'''
         try:
-            message = Protocol.receive_message(self.connection)
+            message = Protocol.receive_message(self.connection, from_client=True)
             conn = self.connections.setdefault(
                 self.connection.address,
                 Connection(sock, self.connection.address),
@@ -68,13 +76,20 @@ class Server:
             logging.debug(f"Invalid message from {peer}: {error}")
             return
 
-        self.handle_message(conn, message)
+        if message is None:
+            return
+
+        try:
+            self.handle_message(conn, message)
+        except Exception:
+            logging.exception(
+                f"Error handling {message.message_type.name} from {conn.address}"
+            )
 
     def handle_message(self, conn: Connection, message) -> None:
         '''Handle a validated protocol message.'''
         if message.message_type is MessageType.REGISTER:
-            request_id, name = message.data
-            name = name.rstrip(bytes(1))
+            name = message.sender
             logging.debug(f"Register request from {name!r}")
 
             if name in self.get_player_names():
@@ -83,13 +98,21 @@ class Server:
                 self.players[conn] = self.create_default_player_data(name)
                 response_code = RegisterResponseCode.OK
 
-            Protocol.send_message(conn, Protocol.register_response(request_id, response_code))
+            Protocol.send_message(conn, Protocol.register_response(0, response_code))
             if response_code == RegisterResponseCode.OK:
                 self.send_player_list()
             return
 
+        if not self.verify_sender(conn, message):
+            return
+
         if message.message_type is MessageType.HEARTBEAT:
             Protocol.send_message(conn, Protocol.heartbeat())
+            return
+
+        if message.message_type is MessageType.MAP_LOAD_RESPONSE:
+            if message.request_id == self.map_request_id:
+                logging.debug(f"Map load acknowledged by {conn.address}")
             return
 
         if message.message_type is MessageType.LEAVE_GAME:
@@ -106,17 +129,28 @@ class Server:
             return
 
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
+            if message.morph_type != PropTypeId.NONE and message.morph_type not in PROP_TYPES:
+                logging.warning(f"Invalid morph type {message.morph_type} from {conn.address}")
+                return
             data = PlayerData.fromPlayerStateUpdateMessage(message)
-            if data.name in self.get_player_names():
-                data.ready = self.players[conn].ready
-                self.players[conn] = data
-                self.update_players_state(conn, data)
-            else:
-                logging.debug(f"Received state update from unknown player: {data.name}")
-
+            data.ready = self.players[conn].ready
+            self.players[conn] = data
+            self.update_players_state(conn, data)
             return
 
         logging.debug(f"Unhandled message type: {message.message_type.name}")
+
+    def verify_sender(self, conn: Connection, message) -> bool:
+        '''Check that the name in the message header matches the player registered on the connection.'''
+        player = self.players.get(conn)
+        server_name = player.name if player is not None else None
+        if server_name is None or server_name != message.sender:
+            logging.warning(
+                f"Ids of the message of type {message.message_type.name} from {conn.address} "
+                f"don't match (server has {server_name!r}; client has {message.sender!r})"
+            )
+            return False
+        return True
 
     def get_player_names(self) -> list[str]:
         ret = []
@@ -125,7 +159,7 @@ class Server:
         return ret
 
     def create_default_player_data(self, name) -> PlayerData:
-        return PlayerData(name, 0, 0, 0, 0, 0)
+        return PlayerData(name, 0, 0)
 
     def update_players_state(self, sender: Connection, player: PlayerData):
         """Broadcast a player's latest state to every other registered client."""
@@ -156,6 +190,7 @@ class Server:
         message = Protocol.player_role_assign(roles)
         for conn in sockets:
             Protocol.send_message(conn, message)
+            Protocol.send_message(conn, Protocol.map_load(self.props, self.map_request_id))
 
     def removeConn(self, conn: Connection):
         '''Remove the connection from the server.'''

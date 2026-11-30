@@ -2,11 +2,11 @@ from client.event_manager import Event, EventManager, EventType
 from client.game_world import GameWorld
 from client.network_client import NetworkClient
 from .menu import Menu
-from ui.button import Button
-from ui.text_box import TextBox
+from client.ui.button import Button
+from client.ui.text_box import TextBox
 import pygame
 
-from common.protocol import PlayerRole
+from common.messages import PlayerRole
 
 class GameMenu(Menu):
     def __init__(self, player_name="Player", role=None, network=None):
@@ -44,13 +44,9 @@ class GameMenu(Menu):
 
         try:
             self.world.update(1 / 60)
-            messages = self.network.update(self.world.player)
+            self.network.update(self.world.player)
         except ConnectionError:
             self.connection_failed()
-            return
-
-        for message in messages:
-            self.world.handle_message(message)
 
     def disconnect(self) -> None:
         self.network.disconnect()
@@ -63,4 +59,5 @@ class GameMenu(Menu):
         self.event_manager.post(Event(EventType.CONNECTION_FAILED))
 
     def close(self) -> None:
+        self.world.close()
         self.leave()
