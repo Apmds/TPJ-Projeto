@@ -45,6 +45,10 @@ class ServerState(State):
             logging.debug(f"Unhandled message type {message.message_type.name} in {self.name} state")
         return None
 
+    def player_left(self, server, player) -> None:
+        """Called after a player is removed (left or timed out), before the player list is sent."""
+        pass
+
     @staticmethod
     def verify_sender(server, conn: Connection, message) -> bool:
         '''Check that the name in the message header matches the player registered on the connection.'''
@@ -74,6 +78,7 @@ class WaitingRoomState(ServerState):
             if name in game.get_player_names():
                 response_code = RegisterResponseCode.DUPLICATE_USERNAME
             else:
+                game.unready_all()
                 game.add_player(conn, name)
                 response_code = RegisterResponseCode.OK
 
@@ -92,6 +97,9 @@ class WaitingRoomState(ServerState):
             return None
 
         return super().handle_message(server, conn, message)
+
+    def player_left(self, server, player) -> None:
+        server.game.unready_all()
 
 class PreGameState(ServerState):
     def __init__(self):

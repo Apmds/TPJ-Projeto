@@ -106,6 +106,7 @@ class Server:
         self.last_activity.pop(conn, None)
         self.connections.pop(conn.address, None)
         if removed_player is not None:
+            self.fsm.current.player_left(self, removed_player)
             self.game.send_player_list()
 
     def remove_timed_out_clients(self) -> None:

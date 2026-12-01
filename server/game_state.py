@@ -28,6 +28,10 @@ class GameState:
     def remove_player(self, conn: Connection) -> PlayerData | None:
         return self.players.pop(conn, None)
 
+    def unready_all(self) -> None:
+        for player in self.players.values():
+            player.ready = False
+
     def all_ready(self) -> bool:
         return bool(self.players) and all(player.ready for player in self.players.values())
 
