@@ -17,8 +17,11 @@ class MessageType(IntEnum):
 HEADER_STRUCT = Struct("<B") # Server -> client: message type
 CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player name
 
-ARRAY_LENGTH_STRUCT = Struct("<H")
+ARRAY_LENGTH_STRUCT = Struct("<H") # Number of elements before every array
 PLAYER_NAME_STRUCT = Struct("<16s")
+PLAYER_READY_STRUCT = Struct("<16s?") # Player list element: name, ready
+PLAYER_ROLE_STRUCT = Struct("<16sB") # Role assign element: name, role
+MAP_LOAD_PREFIX_STRUCT = Struct("<H") # Map load fields before the props array: request id
 PLAYER_DATA_STRUCT = Struct("<dddbbH") # Position, speed, move direction, morph prop type (0 = not morphed) (name in header)
 PROP_DATA_STRUCT = Struct("<ddH") # x, y (center), prop type
 
@@ -81,21 +84,72 @@ def pack_header(message_type, sender=None) -> bytes:
         return HEADER_STRUCT.pack(message_type)
     return CLIENT_HEADER_STRUCT.pack(message_type, encode_player_name(sender))
 
+def pack_array(element_struct: Struct, elements) -> bytes:
+    """Encode an array: element count (ARRAY_LENGTH_STRUCT) followed by each element.
+
+    Each element is a tuple of the values in `element_struct`.
+    """
+    elements = list(elements)
+    if len(elements) > 0xFFFF:
+        raise ValueError("too many elements in array")
+    return ARRAY_LENGTH_STRUCT.pack(len(elements)) + b"".join(
+        element_struct.pack(*element) for element in elements
+    )
+
+
+def array_size(element_struct: Struct, count: int) -> int:
+    """Size in bytes of the elements of an array with `count` elements (without the count)."""
+    return count * element_struct.size
+
+
+def unpack_array(element_struct: Struct, data: bytes, offset: int = 0) -> tuple[list[tuple], int]:
+    """Decode an array encoded by `pack_array` starting at `offset`.
+
+    Returns the elements and the offset right after the array, so several
+    arrays (or other fields) can be decoded one after another.
+    """
+    if len(data) < offset + ARRAY_LENGTH_STRUCT.size:
+        raise ValueError("message too short for array length")
+
+    (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, offset)
+    offset += ARRAY_LENGTH_STRUCT.size
+    end = offset + array_size(element_struct, count)
+    if len(data) < end:
+        raise ValueError(
+            f"message too short for array: expected at least {end} bytes, got {len(data)}"
+        )
+
+    elements = [
+        element_struct.unpack_from(data, offset + index * element_struct.size)
+        for index in range(count)
+    ]
+    return elements, end
+
+
+def check_message_end(data: bytes, offset: int) -> None:
+    """Raise if a decoded message did not use exactly all of `data`."""
+    if len(data) != offset:
+        raise ValueError(f"invalid message size: expected {offset} bytes, got {len(data)}")
+
+
 class Message:
     """Base class for messages."""
 
-    def __init__(self, data: bytes, data_struct: Struct, has_sender: bool = False):
+    def __init__(self, data: bytes, data_struct: Struct | None, has_sender: bool = False):
+        """`data_struct` is the fixed payload layout, or None for variable size
+        payloads (messages with arrays), which are kept as raw bytes."""
         if not isinstance(data, bytes):
             raise TypeError("data must be bytes")
-        if not isinstance(data_struct, Struct):
-            raise TypeError("data_struct must be a Struct")
+        if data_struct is not None and not isinstance(data_struct, Struct):
+            raise TypeError("data_struct must be a Struct or None")
 
         header_struct = header_struct_for(has_sender)
-        expected_size = header_struct.size + data_struct.size
-        if len(data) != expected_size:
-            raise ValueError(
-                f"invalid message size: expected {expected_size} bytes, got {len(data)}"
-            )
+        if data_struct is not None:
+            expected_size = header_struct.size + data_struct.size
+            if len(data) != expected_size:
+                raise ValueError(
+                    f"invalid message size: expected {expected_size} bytes, got {len(data)}"
+                )
 
         if has_sender:
             header, sender = header_struct.unpack_from(data, 0)
@@ -105,11 +159,12 @@ class Message:
             self.sender = None
         self.message_type = MessageType(header)
         self.data_struct = data_struct
-        self.data = data_struct.unpack(data[header_struct.size:])
+        self.payload = data[header_struct.size:]
+        self.data = data_struct.unpack(self.payload) if data_struct is not None else None
 
     def pack(self) -> bytes:
         """Encode the header and payload into bytes."""
-        return pack_header(self.message_type, self.sender) + self.data_struct.pack(*self.data)
+        return pack_header(self.message_type, self.sender) + self.payload
 
     def print(self) -> None:
         """Decode and print the message contents."""
@@ -152,18 +207,13 @@ class PlayerRoleAssignMessage(Message):
     """Message sent by the server to assign roles to all players."""
 
     def __init__(self, roles):
-        if len(roles) > 0xFFFF:
-            raise ValueError("too many players")
-
-        encoded_roles = []
-        for name, role in roles:
-            encoded_roles.append((encode_player_name(name), PlayerRole(role).value))
-
-        data_struct = Struct("<H" + "16sB" * len(encoded_roles))
-        data = HEADER_STRUCT.pack(MessageType.PLAYER_ROLE_ASSIGN) + data_struct.pack(
-            len(encoded_roles), *(value for item in encoded_roles for value in item)
+        encoded_roles = [
+            (encode_player_name(name), PlayerRole(role).value) for name, role in roles
+        ]
+        data = HEADER_STRUCT.pack(MessageType.PLAYER_ROLE_ASSIGN) + pack_array(
+            PLAYER_ROLE_STRUCT, encoded_roles
         )
-        super().__init__(data, data_struct)
+        super().__init__(data, None)
         self.roles = {
             name.rstrip(bytes(1)).decode("utf-8", errors="replace"): role
             for name, role in encoded_roles
@@ -171,23 +221,8 @@ class PlayerRoleAssignMessage(Message):
 
     @classmethod
     def from_bytes(cls, data: bytes):
-        if len(data) < HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size:
-            raise ValueError("invalid player role message size")
-
-        (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, HEADER_STRUCT.size)
-        expected_size = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size + count * 17
-        if len(data) != expected_size:
-            raise ValueError(
-                f"invalid player role message size: expected {expected_size} bytes, got {len(data)}"
-            )
-
-        offset = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size
-        roles = []
-        for index in range(count):
-            name_offset = offset + index * 17
-            name = PLAYER_NAME_STRUCT.unpack_from(data, name_offset)[0]
-            role = data[name_offset + 16]
-            roles.append((name, role))
+        roles, end = unpack_array(PLAYER_ROLE_STRUCT, data, HEADER_STRUCT.size)
+        check_message_end(data, end)
         return cls(roles)
 
 
@@ -208,50 +243,27 @@ class PlayerListUpdateMessage(Message):
 
 
     def __init__(self, players):
-        if len(players) > 0xFFFF:
-            raise ValueError("too many players")
-
         encoded_players = []
         for player in players:
             if isinstance(player, tuple):
                 name, ready = player
             else:
                 name, ready = player, False
-            encoded_players.append((self._encode_player_name(name), bool(ready)))
+            encoded_players.append((encode_player_name(name), bool(ready)))
 
-        data_struct = Struct("<H" + "16s?" * len(encoded_players))
-        data = HEADER_STRUCT.pack(MessageType.PLAYER_LIST_UPDATE) + data_struct.pack(
-            len(encoded_players), *(value for item in encoded_players for value in item)
+        data = HEADER_STRUCT.pack(MessageType.PLAYER_LIST_UPDATE) + pack_array(
+            PLAYER_READY_STRUCT, encoded_players
         )
-        super().__init__(data, data_struct)
+        super().__init__(data, None)
         self.players = [
             (name.rstrip(bytes(1)).decode("utf-8", errors="replace"), ready)
             for name, ready in encoded_players
         ]
 
-    @staticmethod
-    def _encode_player_name(player) -> bytes:
-        return encode_player_name(player)
-
     @classmethod
     def from_bytes(cls, data: bytes):
-        if len(data) < HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size:
-            raise ValueError("invalid player list message size")
-
-        (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, HEADER_STRUCT.size)
-        expected_size = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size + count * 17
-        if len(data) != expected_size:
-            raise ValueError(
-                f"invalid player list message size: expected {expected_size} bytes, got {len(data)}"
-            )
-
-        players_offset = HEADER_STRUCT.size + ARRAY_LENGTH_STRUCT.size
-        players = []
-        for index in range(count):
-            offset = players_offset + index * 17
-            name = PLAYER_NAME_STRUCT.unpack_from(data, offset)[0]
-            ready = bool(data[offset + 16])
-            players.append((name, ready))
+        players, end = unpack_array(PLAYER_READY_STRUCT, data, HEADER_STRUCT.size)
+        check_message_end(data, end)
         return cls(players)
 
 class PlayerStateUpdateMessage(Message):
@@ -296,9 +308,6 @@ class MapLoadMessage(Message):
     """Message sent by the server to provide the complete prop list."""
 
     def __init__(self, props, request_id=1):
-        if len(props) > 0xFFFF:
-            raise ValueError("too many props")
-
         encoded_props = []
         for prop in props:
             if hasattr(prop, "x"):
@@ -307,33 +316,25 @@ class MapLoadMessage(Message):
                 x, y, type_id = prop
                 encoded_props.append((x, y, int(type_id)))
 
-        data_struct = Struct("<HH" + PROP_DATA_STRUCT.format[1:] * len(encoded_props))
-        data = HEADER_STRUCT.pack(MessageType.MAP_LOAD) + data_struct.pack(
-            request_id,
-            len(encoded_props),
-            *(value for prop in encoded_props for value in prop)
+        data = (
+            HEADER_STRUCT.pack(MessageType.MAP_LOAD)
+            + MAP_LOAD_PREFIX_STRUCT.pack(request_id)
+            + pack_array(PROP_DATA_STRUCT, encoded_props)
         )
-        super().__init__(data, data_struct)
+        super().__init__(data, None)
         self.request_id = request_id
         self.props = encoded_props
 
     @classmethod
     def from_bytes(cls, data: bytes):
-        if len(data) < HEADER_STRUCT.size + 4:
+        if len(data) < HEADER_STRUCT.size + MAP_LOAD_PREFIX_STRUCT.size:
             raise ValueError("invalid map load message size")
 
-        (request_id, count) = Struct("<HH").unpack_from(data, HEADER_STRUCT.size)
-        expected_size = HEADER_STRUCT.size + 4 + count * PROP_DATA_STRUCT.size
-        if len(data) != expected_size:
-            raise ValueError(
-                f"invalid map load message size: expected {expected_size} bytes, got {len(data)}"
-            )
-
-        props = []
-        offset = HEADER_STRUCT.size + 4
-        for _ in range(count):
-            props.append(PROP_DATA_STRUCT.unpack_from(data, offset))
-            offset += PROP_DATA_STRUCT.size
+        (request_id,) = MAP_LOAD_PREFIX_STRUCT.unpack_from(data, HEADER_STRUCT.size)
+        props, end = unpack_array(
+            PROP_DATA_STRUCT, data, HEADER_STRUCT.size + MAP_LOAD_PREFIX_STRUCT.size
+        )
+        check_message_end(data, end)
         return cls(props, request_id)
 
 

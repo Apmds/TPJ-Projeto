@@ -7,7 +7,10 @@ from common.messages import (
     CLIENT_MESSAGE_TYPES,
     DATA_STRUCTS,
     HEADER_STRUCT,
+    MAP_LOAD_PREFIX_STRUCT,
     PLAYER_NAME_STRUCT,
+    PLAYER_READY_STRUCT,
+    PLAYER_ROLE_STRUCT,
     PROP_DATA_STRUCT,
     HeartbeatMessage,
     LeaveGameMessage,
@@ -22,6 +25,7 @@ from common.messages import (
     RegisterMessage,
     RegisterResponse,
     SERVER_MESSAGE_TYPES,
+    array_size,
     has_named_header,
 )
 
@@ -127,25 +131,17 @@ class Protocol:
 
         data_struct = DATA_STRUCTS.get(message_type)
         if message_type is MessageType.PLAYER_LIST_UPDATE:
-            count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
-            (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
-            payload = Protocol._receive_exact(connection, count * 17)
-            return PlayerListUpdateMessage.from_bytes(header + count_data + payload)
+            array = Protocol._receive_array(connection, PLAYER_READY_STRUCT)
+            return PlayerListUpdateMessage.from_bytes(header + array)
 
         if message_type is MessageType.PLAYER_ROLE_ASSIGN:
-            count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
-            (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
-            payload = Protocol._receive_exact(connection, count * 17)
-            return PlayerRoleAssignMessage.from_bytes(header + count_data + payload)
+            array = Protocol._receive_array(connection, PLAYER_ROLE_STRUCT)
+            return PlayerRoleAssignMessage.from_bytes(header + array)
 
         if message_type is MessageType.MAP_LOAD:
-            map_header = Protocol._receive_exact(connection, 4)
-            (_, count) = Struct("<HH").unpack(map_header)
-            props_payload = Protocol._receive_exact(
-                connection,
-                count * PROP_DATA_STRUCT.size,
-            )
-            return MapLoadMessage.from_bytes(header + map_header + props_payload)
+            prefix = Protocol._receive_exact(connection, MAP_LOAD_PREFIX_STRUCT.size)
+            array = Protocol._receive_array(connection, PROP_DATA_STRUCT)
+            return MapLoadMessage.from_bytes(header + prefix + array)
 
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
@@ -167,6 +163,13 @@ class Protocol:
         if message_type is MessageType.LEAVE_GAME:
             return LeaveGameMessage(sender)
         return Message(header + payload, data_struct, sender is not None)
+
+    @staticmethod
+    def _receive_array(connection, element_struct: Struct) -> bytes:
+        """Receive the raw bytes of an array (element count + elements), to decode with `unpack_array`."""
+        count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
+        (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
+        return count_data + Protocol._receive_exact(connection, array_size(element_struct, count))
 
     @staticmethod
     def _receive_exact(connection, size: int) -> bytes:
