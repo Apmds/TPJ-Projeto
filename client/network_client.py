@@ -46,14 +46,17 @@ class NetworkClient:
             raise ConnectionError("game server heartbeat timed out")
 
         if player is not None:
-            position = player.position
+            data = player.data
             Protocol.send_message(
                 self.connection,
                 Protocol.player_state_update(
                     self.player_name,
-                    position.x,
-                    position.y,
-                    player.morph_type,
+                    data.x,
+                    data.y,
+                    data.speed,
+                    data.move_x,
+                    data.move_y,
+                    data.morph_type,
                 ),
             )
 

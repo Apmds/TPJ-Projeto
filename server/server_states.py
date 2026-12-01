@@ -2,7 +2,6 @@ import logging
 
 from common.fsm import State, Transition
 from common.messages import MessageType, RegisterResponseCode
-from common.player_data import PlayerData
 from common.prop_types import PROP_TYPES, PropTypeId
 from common.protocol import Connection, Protocol
 
@@ -41,7 +40,7 @@ class ServerState(State):
             if message.morph_type != PropTypeId.NONE and message.morph_type not in PROP_TYPES:
                 logging.warning(f"Invalid morph type {message.morph_type} from {conn.address}")
                 return None
-            game.update_player_state(conn, PlayerData.fromPlayerStateUpdateMessage(message))
+            game.apply_player_input(conn, message)
         else:
             logging.debug(f"Unhandled message type {message.message_type.name} in {self.name} state")
         return None
@@ -104,8 +103,9 @@ class PreGameState(ServerState):
         server.game.send_map()
 
     def update(self, server):
-        # TODO: pregame timer; return to fire "pregame_timer_ends" when it ends.
-        return super().update(server)
+        # TODO: pregame timer; set server.event = "pregame_timer_ends" when it ends.
+        server.game.simulate(server.tick_interval)
+        server.game.broadcast_player_states()
 
 class GameplayState(ServerState):
     def __init__(self):
@@ -113,7 +113,8 @@ class GameplayState(ServerState):
 
     def update(self, server):
         # TODO: round timer and win conditions ("round_timer_ends", "seekers_win", "hiders_win").
-        return super().update(server)
+        server.game.simulate(server.tick_interval)
+        server.game.broadcast_player_states()
 
 class EndState(ServerState):
     """This state only exists to be the final state."""

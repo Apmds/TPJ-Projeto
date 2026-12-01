@@ -6,6 +6,7 @@ from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
 from client.props.prop import make_prop_animation_player
 from common.fsm import FSM, State, Transition
+from common.movement import ACCELERATION, BASE_SPEED, MAX_SPEED, simulate_movement
 from common.player_data import PlayerData
 from common.prop_types import PropTypeId, get_prop_type
 
@@ -45,13 +46,7 @@ class RunningState(State):
         super().__init__("running")
 
     def update(self, player):
-        if not player.move_dir:
-            return
-        if player.current_speed < player.max_speed:
-            player.current_speed = min(
-                player.max_speed, player.current_speed + player.acceleration * player.dt
-            )
-        player.position += player.move_dir.normalize() * player.current_speed * player.dt
+        simulate_movement(player.data, player.dt)
 
 
 class DeadState(State):
@@ -67,11 +62,9 @@ class DeadState(State):
 class Player:
     def __init__(self, x=320, y=240, name="Player"):
         self._data = PlayerData(name, x, y)
-        self.move_dir = pygame.Vector2()
-        self.base_speed = 250
-        self.max_speed = 500
-        self.acceleration = 100  # Speed increase per second
-        self.current_speed = self.base_speed
+        self.base_speed = BASE_SPEED
+        self.max_speed = MAX_SPEED
+        self.acceleration = ACCELERATION  # Speed increase per second
         self.radius = 20
         self.dt = 0.0
         self.facing = "down"
@@ -105,6 +98,27 @@ class Player:
         if self.is_dead:
             return
         self.fsm.update(f"die_{self.fsm.current.name}", self)
+
+    @property
+    def data(self) -> PlayerData:
+        return self._data
+
+    @property
+    def move_dir(self) -> pygame.Vector2:
+        return pygame.Vector2(self._data.move_x, self._data.move_y)
+
+    @move_dir.setter
+    def move_dir(self, direction) -> None:
+        self._data.move_x = int(direction[0])
+        self._data.move_y = int(direction[1])
+
+    @property
+    def current_speed(self) -> float:
+        return self._data.speed
+
+    @current_speed.setter
+    def current_speed(self, speed: float) -> None:
+        self._data.speed = speed
 
     @property
     def name(self) -> str:

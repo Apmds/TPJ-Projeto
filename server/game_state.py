@@ -1,7 +1,8 @@
 import random
 
 from common.protocol import Connection, Protocol
-from common.messages import Message, PlayerRole
+from common.messages import Message, PlayerRole, PlayerStateUpdateMessage
+from common.movement import simulate_movement
 from common.player_data import PlayerData
 from common.prop_data import PropData
 from common.prop_types import PROP_TYPES
@@ -22,7 +23,7 @@ class GameState:
         return [player.name for player in self.players.values()]
 
     def add_player(self, conn: Connection, name) -> None:
-        self.players[conn] = PlayerData(name, 0, 0)
+        self.players[conn] = PlayerData(name, random.randint(100, 1180), random.randint(100, 620))
 
     def remove_player(self, conn: Connection) -> PlayerData | None:
         return self.players.pop(conn, None)
@@ -41,11 +42,25 @@ class GameState:
         player_list = [(player.name, player.ready) for player in self.players.values()]
         self.broadcast(Protocol.player_list_update(player_list))
 
-    def update_player_state(self, sender: Connection, data: PlayerData) -> None:
-        """Store a player's latest state and broadcast it to every other player."""
-        data.ready = self.players[sender].ready
-        self.players[sender] = data
-        self.broadcast(data.asPlayerStateUpdateMessage(), exclude=sender)
+    def apply_player_input(self, sender: Connection, message: PlayerStateUpdateMessage) -> None:
+        """Take a client's input (move direction, morph) from its state update.
+
+        Position and speed in the message are the client's prediction and are
+        ignored: the server simulates them itself in `simulate`.
+        """
+        player = self.players[sender]
+        player.move_x, player.move_y = message.move_dir
+        player.morph_type = message.morph_type
+
+    def simulate(self, dt: float) -> None:
+        """Advance every player's movement by `dt` seconds."""
+        for player in self.players.values():
+            simulate_movement(player, dt)
+
+    def broadcast_player_states(self) -> None:
+        """Send every player's state to every player (including their own)."""
+        for player in self.players.values():
+            self.broadcast(player.asPlayerStateUpdateMessage())
 
     def assign_roles(self) -> None:
         """Pick a random seeker, make everyone else a hider, and send roles to all players."""

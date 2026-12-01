@@ -1,5 +1,6 @@
 import math
 from random import randint
+from pathlib import Path
 
 import pygame
 
@@ -12,19 +13,19 @@ from client.player.controller import PlayerController
 from client.player.player import Player
 from client.props.prop import Prop
 from client.props.prop_manager import PropManager
-from pathlib import Path
-from game_map import GameMap
+from client.game_map import GameMap
 
 
 MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"   
 TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
 
 class GameWorld:
-    def __init__(self):
+    def __init__(self, player_name: str = "Player"):
         self.map = GameMap(MAP_PATH, TILESET_PATH)
         self.player = Player(
             randint(100, 1180),
             randint(100, 620),
+            player_name,
         )
         self.players: dict[str, Player] = {}
         self.controller = PlayerController(self.player)
@@ -87,19 +88,35 @@ class GameWorld:
 
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
             self.players = {
-                name: self.players.get(name, Player())
+                name: self.players.get(name, Player(name=name))
                 for name, ready in message.players
+                if name != self.player.name
             }
             return True
 
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
             name = message.name.rstrip(bytes(1)).decode("utf-8", errors="replace")
-            player = self.players.setdefault(name, Player())
-            player.position = pygame.Vector2(*message.position)
-            player.morph_type = message.morph_type
+            if name == self.player.name:
+                self.apply_server_state(self.player, message, local=True)
+            else:
+                player = self.players.setdefault(name, Player(name=name))
+                self.apply_server_state(player, message, local=False)
             return True
 
         return False
+
+    @staticmethod
+    def apply_server_state(player: Player, message: Message, local: bool) -> None:
+        """Correct a player with the server's authoritative state.
+
+        The local player keeps its own input (move direction) and morph, since the
+        client owns those and the server's copy may be one update behind.
+        """
+        player.position = pygame.Vector2(*message.position)
+        player.current_speed = message.speed
+        if not local:
+            player.move_dir = message.move_dir
+            player.morph_type = message.morph_type
 
     def draw(self, local_player_name: str) -> None:
         self.map.draw()

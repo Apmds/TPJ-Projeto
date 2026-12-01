@@ -19,7 +19,7 @@ CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player 
 
 ARRAY_LENGTH_STRUCT = Struct("<H")
 PLAYER_NAME_STRUCT = Struct("<16s")
-PLAYER_DATA_STRUCT = Struct("<ddH") # Position, morph prop type (0 = not morphed) (name in header)
+PLAYER_DATA_STRUCT = Struct("<dddbbH") # Position, speed, move direction, morph prop type (0 = not morphed) (name in header)
 PROP_DATA_STRUCT = Struct("<ddH") # x, y (center), prop type
 
 DATA_STRUCTS = {
@@ -262,18 +262,23 @@ class PlayerStateUpdateMessage(Message):
         name,
         x,
         y,
+        speed,
+        move_x=0,
+        move_y=0,
         morph_type=0,
     ):
         """`name` goes in the header: the sender when a client sends it, the
-        player the state belongs to when the server relays it."""
+        player the state belongs to when the server sends it."""
         data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
         data = pack_header(MessageType.PLAYER_STATE_UPDATE, name) + data_struct.pack(
-            x, y, morph_type
+            x, y, speed, move_x, move_y, morph_type
         )
         super().__init__(data, data_struct, has_sender=True)
 
         self.name = self.sender
         self.position = (x, y)
+        self.speed = speed
+        self.move_dir = (move_x, move_y)
         self.morph_type = morph_type
 
 

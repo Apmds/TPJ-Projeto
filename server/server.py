@@ -25,6 +25,7 @@ class Server:
         self.connections: dict[tuple[str, int], Connection] = {}
         self.last_activity: dict[Connection, float] = {}
         self.client_timeout = 5.0
+        self.tick_interval = 1 / 60  # Simulation and state broadcast rate (60 Hz)
 
         self.game = GameState()
         self.fsm = FSM(SERVER_STATES, SERVER_TRANSITIONS)
@@ -42,17 +43,28 @@ class Server:
     def update(self):
         '''Update the current state, firing the transition named by `event` if any.'''
         self.fsm.update(self.event, self)
+        self.event = ""
 
     def run(self):
-        """Loop indefinetely."""
+        """Loop indefinetely, handling messages as they arrive and ticking at a fixed rate."""
+        next_tick = time.monotonic()
         while True:
-            events = self.selector.select(timeout=1.0)
+            timeout = max(0.0, next_tick - time.monotonic())
+            events = self.selector.select(timeout=timeout)
             for key, mask in events:
                 callback = key.data
                 callback(key.fileobj, mask)
 
+            now = time.monotonic()
+            if now < next_tick:
+                continue
+
             self.update()
             self.remove_timed_out_clients()
+
+            next_tick += self.tick_interval
+            if next_tick < now:
+                next_tick = now + self.tick_interval  # fell behind: skip ticks instead of bursting
 
     def read(self, sock: socket.socket, mask):
         '''Called when a socket has sent a message to the server.'''
