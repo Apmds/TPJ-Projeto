@@ -14,14 +14,14 @@ from client.props.prop import Prop
 from client.props.prop_manager import PropManager
 from pathlib import Path
 from game_map import GameMap
+from common.map_data import MapData
 
 
-MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"   
 TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
 
 class GameWorld:
     def __init__(self):
-        self.map = GameMap(MAP_PATH, TILESET_PATH)
+        self.map = None     # built when the server sends the map
         self.player = Player(
             randint(100, 1180),
             randint(100, 620),
@@ -81,6 +81,8 @@ class GameWorld:
 
     def handle_message(self, message: Message) -> bool:
         if message.message_type is MessageType.MAP_LOAD:
+            map_data = MapData.from_bytes(message.cols, message.rows, message.tiles)
+            self.map = GameMap(map_data, TILESET_PATH)
             props = [PropData(x, y, type_id) for x, y, type_id in message.props]
             self.prop_manager.load_props(props)
             return True
@@ -102,7 +104,8 @@ class GameWorld:
         return False
 
     def draw(self, local_player_name: str) -> None:
-        self.map.draw()
+        if self.map is not None:
+            self.map.draw()
         self.prop_manager.draw()
 
         for name, player in self.players.items():

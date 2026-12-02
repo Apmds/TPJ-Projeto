@@ -1,14 +1,9 @@
 import pygame
 
 from client.renderer import Renderer
+from common.map_data import TILE
 
-TILE = 32           # game units per tile
 SHEET_TILE = 16     # pixels per tile in the tileset image (drawn at 2x)
-
-WALL = (0, 0, 0)
-GROUND = (128, 128, 128)
-BACKGROUND = (255, 255, 255)
-KINDS = {WALL: "wall", GROUND: "ground", BACKGROUND: "background"}
 
 # where each kind sits in the tileset image: (column, row)
 TILE_CELLS = {"ground": (1, 1), "background": (0, 3)}
@@ -46,21 +41,12 @@ FILL_COLOR = (155, 212, 195)
 
 
 class GameMap:
-    def __init__(self, image_path, tileset_path):
-        data = pygame.image.load(image_path)
+    def __init__(self, map_data, tileset_path):
         self.renderer = Renderer.get_instance()
-        self.cols, self.rows = data.get_size()
-        self.width, self.height = self.cols * TILE, self.rows * TILE
-
-        self.tiles = []
-        for r in range(self.rows):
-            row = []
-            for c in range(self.cols):
-                color = tuple(data.get_at((c, r)))[:3]
-                if color not in KINDS:
-                    print(f"[map] unknown color {color} at tile ({c}, {r})")
-                row.append(KINDS.get(color, "background"))
-            self.tiles.append(row)
+        self.data = map_data
+        self.tiles = map_data.tiles
+        self.cols, self.rows = map_data.cols, map_data.rows
+        self.width, self.height = map_data.width, map_data.height
 
         self.tile_images = self._load_tile_images(tileset_path)
         self.image = self._build_image()
@@ -78,8 +64,7 @@ class GameMap:
 
     def _is_background(self, row, col):
         # anything outside the map counts as background
-        return (not (0 <= row < self.rows and 0 <= col < self.cols)
-                or self.tiles[row][col] == "background")
+        return self.data.kind(row, col) == "background"
 
     def _wall_variant(self, row, col):
         # what tiles to look at next to the wall (background) or considering the edge of the map as background 
