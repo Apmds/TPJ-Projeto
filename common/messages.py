@@ -21,7 +21,7 @@ ARRAY_LENGTH_STRUCT = Struct("<H") # Number of elements before every array
 PLAYER_NAME_STRUCT = Struct("<16s")
 PLAYER_READY_STRUCT = Struct("<16s?") # Player list element: name, ready
 PLAYER_ROLE_STRUCT = Struct("<16sB") # Role assign element: name, role
-MAP_LOAD_PREFIX_STRUCT = Struct("<H") # Map load fields before the props array: request id
+MAP_LOAD_PREFIX_STRUCT = Struct("<HHH") # Map load fields before the tiles: request id, columns, rows
 PLAYER_DATA_STRUCT = Struct("<dddbbH") # Position, speed, move direction, morph prop type (0 = not morphed) (name in header)
 PROP_DATA_STRUCT = Struct("<ddH") # x, y (center), prop type
 
@@ -305,9 +305,22 @@ class HeartbeatMessage(Message):
 
 
 class MapLoadMessage(Message):
-    """Message sent by the server to provide the complete prop list."""
+    """Message sent by the server with the tile grid of the map, one byte per tile, and the complete prop list.
 
-    def __init__(self, props, request_id=1):
+    Layout: MAP_LOAD_PREFIX_STRUCT (request id, columns, rows), then columns * rows
+    tile bytes, then the props array (PROP_DATA_STRUCT elements).
+    """
+
+    MAX_SIZE = 60000  # must fit in one UDP datagram
+
+    def __init__(self, cols, rows, tiles: bytes, props, request_id=1):
+        if not isinstance(tiles, bytes):
+            raise TypeError("tiles must be bytes")
+        if cols <= 0 or rows <= 0 or cols > 0xFFFF or rows > 0xFFFF:
+            raise ValueError("invalid map size")
+        if len(tiles) != cols * rows:
+            raise ValueError("tile data does not match the map size")
+
         encoded_props = []
         for prop in props:
             if hasattr(prop, "x"):
@@ -318,24 +331,33 @@ class MapLoadMessage(Message):
 
         data = (
             HEADER_STRUCT.pack(MessageType.MAP_LOAD)
-            + MAP_LOAD_PREFIX_STRUCT.pack(request_id)
+            + MAP_LOAD_PREFIX_STRUCT.pack(request_id, cols, rows)
+            + tiles
             + pack_array(PROP_DATA_STRUCT, encoded_props)
         )
+        if len(data) > self.MAX_SIZE:
+            raise ValueError("map too large for one datagram")
         super().__init__(data, None)
         self.request_id = request_id
+        self.cols = cols
+        self.rows = rows
+        self.tiles = tiles
         self.props = encoded_props
 
     @classmethod
     def from_bytes(cls, data: bytes):
-        if len(data) < HEADER_STRUCT.size + MAP_LOAD_PREFIX_STRUCT.size:
+        tiles_start = HEADER_STRUCT.size + MAP_LOAD_PREFIX_STRUCT.size
+        if len(data) < tiles_start:
             raise ValueError("invalid map load message size")
 
-        (request_id,) = MAP_LOAD_PREFIX_STRUCT.unpack_from(data, HEADER_STRUCT.size)
-        props, end = unpack_array(
-            PROP_DATA_STRUCT, data, HEADER_STRUCT.size + MAP_LOAD_PREFIX_STRUCT.size
-        )
+        request_id, cols, rows = MAP_LOAD_PREFIX_STRUCT.unpack_from(data, HEADER_STRUCT.size)
+        tiles_end = tiles_start + cols * rows
+        if len(data) < tiles_end:
+            raise ValueError("message too short for map tiles")
+
+        props, end = unpack_array(PROP_DATA_STRUCT, data, tiles_end)
         check_message_end(data, end)
-        return cls(props, request_id)
+        return cls(cols, rows, data[tiles_start:tiles_end], props, request_id)
 
 
 class MapLoadResponse(Message):

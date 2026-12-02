@@ -73,8 +73,8 @@ class Protocol:
         return LeaveGameMessage(sender)
 
     @staticmethod
-    def map_load(props, request_id=1) -> MapLoadMessage:
-        return MapLoadMessage(props, request_id)
+    def map_load(cols, rows, tiles: bytes, props, request_id=1) -> MapLoadMessage:
+        return MapLoadMessage(cols, rows, tiles, props, request_id)
 
     @staticmethod
     def map_load_response(request_id, sender: bytes) -> MapLoadResponse:
@@ -140,8 +140,10 @@ class Protocol:
 
         if message_type is MessageType.MAP_LOAD:
             prefix = Protocol._receive_exact(connection, MAP_LOAD_PREFIX_STRUCT.size)
+            _, cols, rows = MAP_LOAD_PREFIX_STRUCT.unpack(prefix)
+            tiles = Protocol._receive_exact(connection, cols * rows)
             array = Protocol._receive_array(connection, PROP_DATA_STRUCT)
-            return MapLoadMessage.from_bytes(header + prefix + array)
+            return MapLoadMessage.from_bytes(header + prefix + tiles + array)
 
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
