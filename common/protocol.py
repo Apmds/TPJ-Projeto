@@ -22,6 +22,7 @@ from common.messages import (
     RegisterMessage,
     RegisterResponse,
     SERVER_MESSAGE_TYPES,
+    MAP_LOAD_HEADER_STRUCT,
     has_named_header,
 )
 
@@ -66,8 +67,8 @@ class Protocol:
         return LeaveGameMessage(sender)
 
     @staticmethod
-    def map_load(props, request_id=1) -> MapLoadMessage:
-        return MapLoadMessage(props, request_id)
+    def map_load(cols, rows, tiles: bytes, props, request_id=1) -> MapLoadMessage:
+        return MapLoadMessage(cols, rows, tiles, props, request_id)
 
     @staticmethod
     def map_load_response(request_id, sender: bytes) -> MapLoadResponse:
@@ -136,13 +137,13 @@ class Protocol:
             return PlayerRoleAssignMessage.from_bytes(header + count_data + payload)
 
         if message_type is MessageType.MAP_LOAD:
-            map_header = Protocol._receive_exact(connection, 4)
-            (_, count) = Struct("<HH").unpack(map_header)
-            props_payload = Protocol._receive_exact(
+            map_header = Protocol._receive_exact(connection, MAP_LOAD_HEADER_STRUCT.size)
+            _, cols, rows, count = MAP_LOAD_HEADER_STRUCT.unpack(map_header)
+            body = Protocol._receive_exact(
                 connection,
-                count * PROP_DATA_STRUCT.size,
+                cols * rows + count * PROP_DATA_STRUCT.size,
             )
-            return MapLoadMessage.from_bytes(header + map_header + props_payload)
+            return MapLoadMessage.from_bytes(header + map_header + body)
 
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")

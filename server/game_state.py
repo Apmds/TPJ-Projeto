@@ -5,6 +5,10 @@ from common.messages import Message, PlayerRole
 from common.player_data import PlayerData
 from common.prop_data import PropData
 from common.prop_types import PROP_TYPES
+from pathlib import Path
+from common.map_data import MapData
+
+MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 
 
 class GameState:
@@ -13,10 +17,8 @@ class GameState:
     def __init__(self):
         self.players: dict[Connection, PlayerData] = {}
         self.map_request_id = 1
-        self.props = [
-            PropData(random.randint(40, 1240), random.randint(40, 680), random.choice(list(PROP_TYPES)))
-            for _ in range(12)
-        ]
+        self.map = MapData.from_image(MAP_PATH)
+        self.props = [self.make_prop() for _ in range(12)]
 
     def get_player_names(self) -> list[str]:
         return [player.name for player in self.players.values()]
@@ -58,4 +60,13 @@ class GameState:
         self.broadcast(Protocol.player_role_assign(roles))
 
     def send_map(self) -> None:
-        self.broadcast(Protocol.map_load(self.props, self.map_request_id))
+        self.broadcast(Protocol.map_load(
+            self.map.cols, self.map.rows, self.map.to_bytes(), self.props, self.map_request_id
+        ))
+
+    def make_prop(self) -> PropData:
+        # place the prop where its whole footprint is on ground
+        type_id = random.choice(list(PROP_TYPES))
+        width, height = PROP_TYPES[type_id].size
+        x, y = self.map.random_ground_point(width / 2, height / 2)
+        return PropData(x, y, type_id)
