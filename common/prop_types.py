@@ -28,6 +28,15 @@ class PropType:
 
     id: PropTypeId
     size: tuple[int, int]  # visible footprint in pixels (width, height)
+    mass: float = 1.0
+    linear_drag: float = 6.0 # pushed props stop within about half a second
+    
+    # Physics box (width, height). Defaults to `size`.
+    collider_size: tuple[int, int] | None = None
+
+    def __post_init__(self) -> None:
+        if self.collider_size is None:
+            object.__setattr__(self, "collider_size", self.size)
 
 
 def _define(*types: PropType) -> dict[PropTypeId, PropType]:
@@ -35,20 +44,20 @@ def _define(*types: PropType) -> dict[PropTypeId, PropType]:
 
 
 PROP_TYPES: dict[PropTypeId, PropType] = _define(
-    PropType(PropTypeId.BIG_TABLE, (16, 16)),
-    PropType(PropTypeId.SMALL_TABLE, (16, 16)),
-    PropType(PropTypeId.CHAIR, (16, 16)),
-    PropType(PropTypeId.SHELF, (16, 16)),
-    PropType(PropTypeId.CHEST, (16, 16)),
-    PropType(PropTypeId.BLUE_BED, (16, 32)),
-    PropType(PropTypeId.GREEN_BED, (16, 32)),
-    PropType(PropTypeId.RED_BED, (16, 32)),
-    PropType(PropTypeId.BLUE_LAMP, (16, 16)),
-    PropType(PropTypeId.GREEN_LAMP, (16, 16)),
-    PropType(PropTypeId.RED_LAMP, (16, 16)),
-    PropType(PropTypeId.BLUE_FLOWER_POT, (16, 16)),
-    PropType(PropTypeId.SUNFLOWER_POT, (16, 16)),
-    PropType(PropTypeId.SMALL_PLANT_POT, (16, 16)),
+    PropType(PropTypeId.BIG_TABLE, (16, 16), mass=8),
+    PropType(PropTypeId.SMALL_TABLE, (16, 16), mass=4),
+    PropType(PropTypeId.CHAIR, (16, 16), mass=3),
+    PropType(PropTypeId.SHELF, (16, 16), mass=10),
+    PropType(PropTypeId.CHEST, (16, 16), mass=6),
+    PropType(PropTypeId.BLUE_BED, (16, 32), mass=10),
+    PropType(PropTypeId.GREEN_BED, (16, 32), mass=10),
+    PropType(PropTypeId.RED_BED, (16, 32), mass=10),
+    PropType(PropTypeId.BLUE_LAMP, (16, 16), mass=1.5),
+    PropType(PropTypeId.GREEN_LAMP, (16, 16), mass=1.5),
+    PropType(PropTypeId.RED_LAMP, (16, 16), mass=1.5),
+    PropType(PropTypeId.BLUE_FLOWER_POT, (16, 16), mass=1),
+    PropType(PropTypeId.SUNFLOWER_POT, (16, 16), mass=1),
+    PropType(PropTypeId.SMALL_PLANT_POT, (16, 16), mass=1),
 )
 
 

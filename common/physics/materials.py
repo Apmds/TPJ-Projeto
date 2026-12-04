@@ -10,3 +10,18 @@ CORRECTION_PERCENT = 0.8   # share of the penetration beyond SLOP removed per st
 # At 60 Hz this is 10 units per step: under half the thinnest wall (32) and well
 # under the smallest prop (16) plus a player, so bodies can't tunnel through.
 MAX_SPEED_CAP = 600.0
+
+# Players (a circle). The visible sprite is about 12 units wide inside a 48 frame.
+PLAYER_RADIUS = 6
+PLAYER_MASS = 3.0
+PLAYER_DRAG = 0.0          # the drive does the braking
+PLAYER_RESTITUTION = 0.0   # walking into a wall stops you, no bounce
+
+# Fraction of the gap between the player's velocity and the input velocity
+# closed per second. Pressed against a wall, the drive pushes about
+# MAX_SPEED * DRIVE_GAIN / PHYSICS_RATE**2 units in per step, so the resting
+# depth is SLOP + that * (1 - CORRECTION_PERCENT) / CORRECTION_PERCENT (~1 unit).
+DRIVE_GAIN = 15.0
+
+# Props (boxes). Mass and drag are per type, in common/prop_types.py.
+PROP_RESTITUTION = 0.2

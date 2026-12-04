@@ -62,8 +62,7 @@ class PhysicsWorld:
         for _ in range(materials.SOLVER_ITERATIONS):
             for contact in self.contacts:
                 self._solve_velocity(contact)
-        for contact in self.contacts:
-            self._correct_position(contact)
+        self._correct_positions()
 
         for body in self.bodies:
             body.clear_forces()
@@ -119,6 +118,20 @@ class PhysicsWorld:
         impulse = normal * (-(1 + restitution) * approach / inv_mass_sum)
         a.velocity -= impulse * a.inv_mass
         b.velocity += impulse * b.inv_mass
+
+    def _correct_positions(self) -> None:
+        """Push overlapping bodies apart, deepest contact first.
+
+        Each contact is measured again just before it is corrected, because
+        earlier corrections may have moved its bodies. Without this, a body in
+        an inner corner where two boxes meet gets pushed along the seam
+        between them (both contacts were measured before either push) and
+        sinks into the wall.
+        """
+        for contact in sorted(self.contacts, key=lambda contact: -contact.penetration):
+            current = collide(contact.a, contact.b)
+            if current is not None:
+                self._correct_position(current)
 
     @staticmethod
     def _correct_position(contact: Contact) -> None:
