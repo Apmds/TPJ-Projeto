@@ -95,7 +95,10 @@ class GameWorld:
 
     def handle_message(self, message: Message) -> bool:
         if message.message_type is MessageType.MAP_LOAD:
+            # build the map from the tile grid the server sent
             map_data = MapData.from_bytes(message.cols, message.rows, message.tiles)
+            self.map = GameMap(map_data, TILESET_PATH)
+            # load the props the server placed in the zones
             props = [PropData(x, y, type_id) for x, y, type_id in message.props]
             self.load_map(map_data, props)
             return True

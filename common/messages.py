@@ -318,6 +318,7 @@ class MapLoadMessage(Message):
             raise TypeError("tiles must be bytes")
         if cols <= 0 or rows <= 0 or cols > 0xFFFF or rows > 0xFFFF:
             raise ValueError("invalid map size")
+        # one byte per tile, so the grid length must match the map size
         if len(tiles) != cols * rows:
             raise ValueError("tile data does not match the map size")
 
