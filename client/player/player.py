@@ -46,7 +46,8 @@ class RunningState(State):
         super().__init__("running")
 
     def update(self, player):
-        simulate_movement(player.data, player.dt)
+        if player.body is None:  # REMOVE the check once the server runs physics too: the body moves the player
+            simulate_movement(player.data, player.dt)
 
 
 class DeadState(State):
@@ -66,6 +67,7 @@ class Player:
         self.max_speed = MAX_SPEED
         self.acceleration = ACCELERATION  # Speed increase per second
         self.radius = 20
+        self.body = None  # physics body, set by the GameWorld when it runs physics
         self.dt = 0.0
         self.facing = "down"
         self._last_pos = self.position

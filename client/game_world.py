@@ -15,13 +15,24 @@ from client.props.prop import Prop
 from client.props.prop_manager import PropManager
 from client.game_map import GameMap
 from common.map_data import MapData
+from common.movement import apply_player_drive
+from common.physics import materials
+from common.physics.body import RigidBody
+from common.physics.collider import Collider, Layer
+from common.physics.map_colliders import build_map_colliders
+from common.physics.shapes import Box, Circle
+from common.physics.world import PhysicsServer, PhysicsWorld
 
 
 TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
 
 class GameWorld:
-    def __init__(self, player_name: str = "Player"):
+    # REMOVE the `physics` flag once the server runs physics: always build it then
+    def __init__(self, player_name: str = "Player", physics: bool = False):
         self.map = None     # built when the server sends the map
+        self.use_physics = physics  # REMOVE
+        self.physics: PhysicsServer | None = None  # built with the map
+        self.prop_bodies: list[tuple[Prop, RigidBody]] = []
         self.player = Player(
             randint(100, 1180),
             randint(100, 620),
@@ -64,6 +75,8 @@ class GameWorld:
 
     def update(self, dt: float) -> None:
         self.controller.update()
+        if self.physics is not None:
+            self.physics.update(dt)
         self.player.update(dt)
         for player in self.players.values():
             player.update(dt)
@@ -83,9 +96,8 @@ class GameWorld:
     def handle_message(self, message: Message) -> bool:
         if message.message_type is MessageType.MAP_LOAD:
             map_data = MapData.from_bytes(message.cols, message.rows, message.tiles)
-            self.map = GameMap(map_data, TILESET_PATH)
             props = [PropData(x, y, type_id) for x, y, type_id in message.props]
-            self.prop_manager.load_props(props)
+            self.load_map(map_data, props)
             return True
 
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
@@ -106,6 +118,57 @@ class GameWorld:
             return True
 
         return False
+
+    def load_map(self, map_data: MapData, props: list[PropData]) -> None:
+        self.map = GameMap(map_data, TILESET_PATH)
+        self.prop_manager.load_props(props)
+        if self.use_physics:  # REMOVE the check, keep the call
+            self.build_physics(map_data)
+
+    def build_physics(self, map_data: MapData) -> None:
+        """Bodies for the map, the local player and the props, stepped every frame."""
+        world = PhysicsWorld()
+        for body in build_map_colliders(map_data):
+            world.add_body(body)
+
+        self.player.body = RigidBody(
+            Collider(Circle(materials.PLAYER_RADIUS), Layer.PLAYER, Layer.MAP | Layer.PROP, owner=self.player),
+            position=self.player.position,
+            mass=materials.PLAYER_MASS,
+            restitution=materials.PLAYER_RESTITUTION,
+            linear_drag=materials.PLAYER_DRAG,
+        )
+        world.add_body(self.player.body)
+
+        self.prop_bodies = []
+        for prop in self.prop_manager.props:
+            body = RigidBody(
+                Collider(
+                    Box.from_size(prop.type.collider_size),
+                    Layer.PROP,
+                    Layer.MAP | Layer.PLAYER | Layer.PROP,
+                    owner=prop,
+                ),
+                position=prop.pos,
+                mass=prop.type.mass,
+                restitution=materials.PROP_RESTITUTION,
+                linear_drag=prop.type.linear_drag,
+            )
+            world.add_body(body)
+            self.prop_bodies.append((prop, body))
+
+        self.physics = PhysicsServer(world)
+        self.physics.pre_step.append(self._drive_player)
+        self.physics.post_step.append(self._sync_bodies)
+
+    def _drive_player(self, dt: float) -> None:
+        if not self.player.is_dead:
+            apply_player_drive(self.player.body, self.player.data, dt)
+
+    def _sync_bodies(self, dt: float) -> None:
+        self.player.position = self.player.body.position
+        for prop, body in self.prop_bodies:
+            prop.pos = body.position
 
     @staticmethod
     def apply_server_state(player: Player, message: Message, local: bool) -> None:

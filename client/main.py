@@ -8,6 +8,9 @@ def main():
     renderer.init()
     player_name = sys.argv[1] if len(sys.argv) > 1 else "Player"
     game = Game(player_name)
+    if "--sandbox" in sys.argv:  # REMOVE
+        from client.menus.sandbox_menu import SandboxMenu  # REMOVE
+        game.change_menu(SandboxMenu(player_name))  # REMOVE
     game.run()
 
     renderer.quit()
