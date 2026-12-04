@@ -1,13 +1,18 @@
 import random
 
 import pygame
+from common.zones import ZONES
 
 TILE = 32           # game units per tile
 
+# colors used in the map image for walls, ground and background
 WALL = (0, 0, 0)
 GROUND = (128, 128, 128)
 BACKGROUND = (255, 255, 255)
 COLOR_KINDS = {WALL: "wall", GROUND: "ground", BACKGROUND: "background"}
+
+# every zone has its own color in the map image
+ZONE_COLORS = {zone.color: name for name, zone in ZONES.items()}
 
 # the position of each kind in this tuple is the number sent over the network
 TILE_KINDS = ("background", "ground", "wall")
@@ -17,11 +22,22 @@ class MapData:
     """The map as a grid of tile kinds. It needs no window or tileset.
     The server builds it from the map image, the clients from the server's message."""
 
-    def __init__(self, tiles):
+    def __init__(self, tiles, zones=None):
         self.tiles = tiles
         self.rows = len(tiles)
         self.cols = len(tiles[0])
+        # size of the whole map in game units
         self.width, self.height = self.cols * TILE, self.rows * TILE
+
+        # zone name of every tile, or None when there is no zone 
+        # only the server fills this in
+        self.zones = zones or [[None] * self.cols for _ in range(self.rows)]
+        # the tiles of each zone, so a random tile of a zone is quick to find
+        self._zone_tiles = {}
+        for r, row in enumerate(self.zones):
+            for c, name in enumerate(row):
+                if name is not None:
+                    self._zone_tiles.setdefault(name, []).append((r, c))
 
     @classmethod
     def from_image(cls, image_path):
@@ -29,15 +45,35 @@ class MapData:
         data = pygame.image.load(image_path)
         cols, rows = data.get_size()
         tiles = []
+        zones = []
         for r in range(rows):
             row = []
+            zone_row = []
             for c in range(cols):
                 color = tuple(data.get_at((c, r)))[:3]
-                if color not in COLOR_KINDS:
-                    print(f"[map] unknown color {color} at tile ({c}, {r})")
-                row.append(COLOR_KINDS.get(color, "background"))
+                if color in ZONE_COLORS:
+                    # a zone tile is ground with a zone name
+                    row.append("ground")        
+                    zone_row.append(ZONE_COLORS[color])
+                else:
+                    # unknown colors are reported and treated as background
+                    if color not in COLOR_KINDS:
+                        print(f"[map] unknown color {color} at tile ({c}, {r})")
+                    row.append(COLOR_KINDS.get(color, "background"))
+                    zone_row.append(None)
             tiles.append(row)
-        return cls(tiles)
+            zones.append(zone_row)
+        return cls(tiles, zones)
+
+    def zone_tiles(self, zone_name):
+        # all the tiles painted with the color of this zone
+        return self._zone_tiles.get(zone_name, [])
+
+    def random_point_in_zone(self, zone_name):
+        # a random point inside a random tile of the zone
+        # the point is free and does not snap to the grid
+        row, col = random.choice(self._zone_tiles[zone_name])
+        return (col + random.random()) * TILE, (row + random.random()) * TILE
 
     def to_bytes(self):
         # one byte per tile, row by row
@@ -45,11 +81,13 @@ class MapData:
 
     @classmethod
     def from_bytes(cls, cols, rows, data):
+        # rebuild the grid from the bytes the server sent
         tiles = []
         for r in range(rows):
             row = []
             for c in range(cols):
                 number = data[r * cols + c]
+                # a number we do not know is treated as background
                 row.append(TILE_KINDS[number] if number < len(TILE_KINDS) else "background")
             tiles.append(row)
         return cls(tiles)
@@ -69,11 +107,3 @@ class MapData:
                 if self.kind(row, col) != "ground":
                     return False
         return True
-
-    def random_ground_point(self, half_width=0, half_height=None, tries=1000):
-        for _ in range(tries):
-            x = random.uniform(0, self.width)
-            y = random.uniform(0, self.height)
-            if self.fits_on_ground(x, y, half_width, half_height):
-                return x, y
-        raise RuntimeError("no free ground position found on the map")

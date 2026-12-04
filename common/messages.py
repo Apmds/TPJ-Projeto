@@ -296,6 +296,7 @@ class MapLoadMessage(Message):
             raise TypeError("tiles must be bytes")
         if cols <= 0 or rows <= 0 or cols > 0xFFFF or rows > 0xFFFF:
             raise ValueError("invalid map size")
+        # one byte per tile, so the grid length must match the map size
         if len(tiles) != cols * rows:
             raise ValueError("tile data does not match the map size")
         if len(props) > 0xFFFF:
@@ -309,6 +310,7 @@ class MapLoadMessage(Message):
                 x, y, type_id = prop
                 encoded_props.append((x, y, int(type_id)))
 
+        # the format grows with the number of tiles and props
         data_struct = Struct(
             "<HHHH" + f"{len(tiles)}s" + PROP_DATA_STRUCT.format[1:] * len(encoded_props)
         )
@@ -320,6 +322,7 @@ class MapLoadMessage(Message):
             tiles,
             *(value for prop in encoded_props for value in prop)
         )
+        # everything has to fit in one datagram
         if len(data) > 60000:
             raise ValueError("map too large for one datagram")
         super().__init__(data, data_struct)
@@ -336,6 +339,7 @@ class MapLoadMessage(Message):
             raise ValueError("invalid map load message size")
 
         request_id, cols, rows, count = MAP_LOAD_HEADER_STRUCT.unpack_from(data, HEADER_STRUCT.size)
+        # the tiles come first and the props come after them
         tiles_end = meta_end + cols * rows
         expected_size = tiles_end + count * PROP_DATA_STRUCT.size
         if len(data) != expected_size:
