@@ -16,11 +16,9 @@ from client.props.prop_manager import PropManager
 from client.game_map import GameMap
 from common.map_data import MapData
 from common.movement import apply_player_drive
-from common.physics import materials
 from common.physics.body import RigidBody
-from common.physics.collider import Collider, Layer
+from common.physics.entities import make_player_body, make_prop_body
 from common.physics.map_colliders import build_map_colliders
-from common.physics.shapes import Box, Circle
 from common.physics.world import PhysicsServer, PhysicsWorld
 
 
@@ -134,29 +132,12 @@ class GameWorld:
         for body in build_map_colliders(map_data):
             world.add_body(body)
 
-        self.player.body = RigidBody(
-            Collider(Circle(materials.PLAYER_RADIUS), Layer.PLAYER, Layer.MAP | Layer.PROP, owner=self.player),
-            position=self.player.position,
-            mass=materials.PLAYER_MASS,
-            restitution=materials.PLAYER_RESTITUTION,
-            linear_drag=materials.PLAYER_DRAG,
-        )
+        self.player.body = make_player_body(self.player.position, owner=self.player)
         world.add_body(self.player.body)
 
         self.prop_bodies = []
         for prop in self.prop_manager.props:
-            body = RigidBody(
-                Collider(
-                    Box.from_size(prop.type.collider_size),
-                    Layer.PROP,
-                    Layer.MAP | Layer.PLAYER | Layer.PROP,
-                    owner=prop,
-                ),
-                position=prop.pos,
-                mass=prop.type.mass,
-                restitution=materials.PROP_RESTITUTION,
-                linear_drag=prop.type.linear_drag,
-            )
+            body = make_prop_body(prop.type.id, prop.pos, owner=prop)
             world.add_body(body)
             self.prop_bodies.append((prop, body))
 
