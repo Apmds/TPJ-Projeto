@@ -6,6 +6,7 @@ import time
 from server_states import SERVER_STATES, SERVER_TRANSITIONS
 from game_state import GameState
 from common.fsm import FSM
+from common.physics.materials import PHYSICS_RATE
 from common.protocol import Connection, Protocol
 
 logging.basicConfig(
@@ -25,7 +26,7 @@ class Server:
         self.connections: dict[tuple[str, int], Connection] = {}
         self.last_activity: dict[Connection, float] = {}
         self.client_timeout = 5.0
-        self.tick_interval = 1 / 60  # Simulation and state broadcast rate (60 Hz)
+        self.tick_interval = 1 / PHYSICS_RATE  # Simulation and state broadcast rate
 
         self.game = GameState()
         self.fsm = FSM(SERVER_STATES, SERVER_TRANSITIONS)

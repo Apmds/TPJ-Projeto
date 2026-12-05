@@ -4,7 +4,12 @@ import pygame
 
 from common.protocol import Connection, Protocol
 from common.messages import Message, PlayerRole, PlayerStateUpdateMessage
-from common.movement import simulate_movement
+from common.movement import BASE_SPEED, apply_player_drive
+from common.physics.body import RigidBody
+from common.physics.entities import make_player_body, make_prop_body, set_player_morph
+from common.physics.map_colliders import build_map_colliders
+from common.physics.materials import PLAYER_RADIUS
+from common.physics.world import PhysicsServer, PhysicsWorld
 from common.player_data import PlayerData
 from common.prop_data import PropData
 from common.prop_types import PROP_TYPES
@@ -15,6 +20,7 @@ from common.zones import ZONES
 MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units
 PLACE_TRIES = 200     # attempts to find a free spot for each prop
+SPAWN_TRIES = 100     # attempts to find a free spot for each player
 
 
 class GameState:
@@ -23,18 +29,40 @@ class GameState:
     def __init__(self):
         self.players: dict[Connection, PlayerData] = {}
         self.map_request_id = 1
-        # the map is loaded once when the server starts
-        self.map = MapData.from_image(MAP_PATH)
         # the props are created at the start of every round
-        self.props = [] 
+        self.props: list[PropData] = []
+
+        # The physics bodies are the source of truth for positions during a
+        # round; after every step they are copied into the PlayerData/PropData.
+        # Player and prop bodies only exist during a round.
+        self.physics = PhysicsServer(PhysicsWorld())
+        self.physics.pre_step.append(self._drive_players)
+        self.physics.post_step.append(self._sync_bodies)
+        self.player_bodies: dict[Connection, RigidBody] = {}
+        self.prop_bodies: list[RigidBody] = []  # index = prop entity id
+
+        # the map is loaded once when the server starts
+        self.load_map(MapData.from_image(MAP_PATH))
+
+    def load_map(self, map_data: MapData) -> None:
+        """Use `map_data` as the map."""
+        self.map = map_data
+        self.player_bodies.clear()
+        self.prop_bodies = []
+        for body in build_map_colliders(map_data):
+            self.physics.world.add_body(body)
 
     def get_player_names(self) -> list[str]:
         return [player.name for player in self.players.values()]
 
     def add_player(self, conn: Connection, name) -> None:
-        self.players[conn] = PlayerData(name, random.randint(100, 1180), random.randint(100, 620))
+        # the real spawn happens at the start of the round (spawn_players)
+        self.players[conn] = PlayerData(name, 0, 0)
 
     def remove_player(self, conn: Connection) -> PlayerData | None:
+        body = self.player_bodies.pop(conn, None)
+        if body is not None:
+            self.physics.world.remove_body(body)
         return self.players.pop(conn, None)
 
     def unready_all(self) -> None:
@@ -63,12 +91,25 @@ class GameState:
         """
         player = self.players[sender]
         player.move_x, player.move_y = message.move_dir
-        player.morph_type = message.morph_type
+        if message.morph_type != player.morph_type:
+            player.morph_type = message.morph_type
+            body = self.player_bodies.get(sender)
+            if body is not None:
+                set_player_morph(body, player.morph_type)
 
-    def simulate(self, dt: float) -> None:
-        """Advance every player's movement by `dt` seconds."""
-        for player in self.players.values():
-            simulate_movement(player, dt)
+    def simulate(self) -> None:
+        """Advance the physics by one fixed step."""
+        self.physics.step()
+
+    def _drive_players(self, dt: float) -> None:
+        for conn, body in self.player_bodies.items():
+            apply_player_drive(body, self.players[conn], dt)
+
+    def _sync_bodies(self, dt: float) -> None:
+        for conn, body in self.player_bodies.items():
+            self.players[conn].x, self.players[conn].y = body.position
+        for prop, body in zip(self.props, self.prop_bodies):
+            prop.x, prop.y = body.position
 
     def broadcast_player_states(self) -> None:
         """Send every player's state to every player (including their own)."""
@@ -113,6 +154,8 @@ class GameState:
                         f"Zone {zone.name}: placed {placed} of {count} {type_id.name} (not enough room)"
                     )
             logging.debug(f"Zone {zone.name}: {len(self.map.zone_tiles(zone.name))} tiles")
+        for entity_id, prop in enumerate(props):
+            prop.entity_id = entity_id
         logging.debug(f"Spawned {len(props)} props")
         return props
 
@@ -136,4 +179,46 @@ class GameState:
     def new_round(self) -> None:
         # new props and a new map id for the round
         self.map_request_id = self.map_request_id % 0xFFFF + 1
-        self.props = self.make_props()
+        self.clear_bodies()
+        self.add_props(self.make_props())
+        self.spawn_players()
+
+    def add_props(self, props: list[PropData]) -> None:
+        """Use `props` as the round's props and give each one a body."""
+        self.props = props
+        for prop in props:
+            body = make_prop_body(prop.type_id, (prop.x, prop.y), prop.entity_id, owner=prop)
+            self.physics.world.add_body(body)
+            self.prop_bodies.append(body)
+
+    def spawn_players(self) -> None:
+        """Give every player a body on a free ground spot (after the props are placed)."""
+        for conn in self.players:
+            self.spawn_player(conn)
+
+    def spawn_player(self, conn: Connection) -> None:
+        """Put the player on a random free ground spot, replacing its old body if any."""
+        old_body = self.player_bodies.pop(conn, None)
+        if old_body is not None:
+            self.physics.world.remove_body(old_body)
+
+        player = self.players[conn]
+        body = make_player_body((player.x, player.y), owner=player)
+        set_player_morph(body, player.morph_type)
+        for _ in range(SPAWN_TRIES):
+            body.position = self.map.random_ground_point(PLAYER_RADIUS)
+            if not self.physics.world.overlapping(body):
+                break
+        else:
+            logging.warning(f"No free spawn for {player.name}, it may overlap something")
+        player.x, player.y = body.position
+        player.speed = BASE_SPEED
+        self.physics.world.add_body(body)
+        self.player_bodies[conn] = body
+
+    def clear_bodies(self) -> None:
+        """Remove the player and prop bodies (the map colliders stay)."""
+        for body in [*self.player_bodies.values(), *self.prop_bodies]:
+            self.physics.world.remove_body(body)
+        self.player_bodies.clear()
+        self.prop_bodies = []

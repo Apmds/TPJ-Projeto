@@ -41,6 +41,21 @@ class PhysicsWorld:
         if body.kind is BodyKind.STATIC:
             self._rebuild_static()
 
+    def overlapping(self, probe: RigidBody) -> list[RigidBody]:
+        """Bodies in the world (other than `probe`) whose colliders overlap
+        `probe`'s and that it could collide with. `probe` doesn't need to be in the world.
+
+        Used to check a spot is free before spawning something there.
+        """
+        candidates = self._static.query(probe.bounds())
+        candidates += [body for body in self.bodies if body.kind is not BodyKind.STATIC]
+        return [
+            body for body in candidates
+            if body is not probe
+            and probe.collider.can_collide(body.collider)
+            and collide(probe, body) is not None
+        ]
+
     def _rebuild_static(self) -> None:
         self._static.clear()
         for body in self.bodies:

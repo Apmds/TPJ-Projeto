@@ -41,7 +41,7 @@ class MapData:
 
     @classmethod
     def from_image(cls, image_path):
-        # used by the server only, one pixel is one tile
+        """Loads the map directly from an image. Used by the server only, one pixel is one tile."""
         data = pygame.image.load(image_path)
         cols, rows = data.get_size()
         tiles = []
@@ -66,14 +66,23 @@ class MapData:
         return cls(tiles, zones)
 
     def zone_tiles(self, zone_name):
-        # all the tiles painted with the color of this zone
+        """All the tiles painted with the color of this zone."""
         return self._zone_tiles.get(zone_name, [])
 
     def random_point_in_zone(self, zone_name):
-        # a random point inside a random tile of the zone
-        # the point is free and does not snap to the grid
+        """A random point inside a random tile of the zone.
+        The point is free and does not snap to the grid."""
         row, col = random.choice(self._zone_tiles[zone_name])
         return (col + random.random()) * TILE, (row + random.random()) * TILE
+
+    def random_ground_point(self, half_width=0, half_height=None, tries=1000):
+        """A random point where a box of this size around it is all on ground."""
+        for _ in range(tries):
+            x = random.uniform(0, self.width)
+            y = random.uniform(0, self.height)
+            if self.fits_on_ground(x, y, half_width, half_height):
+                return x, y
+        raise RuntimeError("no free ground position found on the map")
 
     def to_bytes(self):
         # one byte per tile, row by row
@@ -81,7 +90,7 @@ class MapData:
 
     @classmethod
     def from_bytes(cls, cols, rows, data):
-        # rebuild the grid from the bytes the server sent
+        """Rebuild the grid from the bytes the server sent."""
         tiles = []
         for r in range(rows):
             row = []

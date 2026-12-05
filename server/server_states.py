@@ -113,7 +113,7 @@ class PreGameState(ServerState):
 
     def update(self, server):
         # TODO: pregame timer; set server.event = "pregame_timer_ends" when it ends.
-        server.game.simulate(server.tick_interval)
+        server.game.simulate()
         server.game.broadcast_player_states()
 
 class GameplayState(ServerState):
@@ -122,8 +122,12 @@ class GameplayState(ServerState):
 
     def update(self, server):
         # TODO: round timer and win conditions ("round_timer_ends", "seekers_win", "hiders_win").
-        server.game.simulate(server.tick_interval)
+        server.game.simulate()
         server.game.broadcast_player_states()
+
+    def exit(self, server):
+        # back to the waiting room: no bodies until the next round
+        server.game.clear_bodies()
 
 class EndState(ServerState):
     """This state only exists to be the final state."""

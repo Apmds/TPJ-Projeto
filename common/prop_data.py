@@ -2,12 +2,16 @@ from common.prop_types import PropType, PropTypeId, get_prop_type
 
 
 class PropData:
-    """State of one prop on the map. (x, y) is the prop's center."""
+    """State of one prop on the map. (x, y) is the prop's center.
 
-    def __init__(self, x, y, type_id: int):
+    `entity_id` server for identification over the network.
+    """
+
+    def __init__(self, x, y, type_id: int, entity_id: int | None = None):
         self.x = x
         self.y = y
         self.type_id = type_id
+        self.entity_id = entity_id
 
     @property
     def type_id(self) -> PropTypeId:
