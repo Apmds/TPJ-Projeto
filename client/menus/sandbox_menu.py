@@ -36,7 +36,7 @@ class SandboxMenu(Menu):
         self.renderer = Renderer.get_instance()
         self.title_font = Font(size=30)
         self.player_name = player_name
-        self.world = GameWorld(player_name, physics=True)
+        self.world = GameWorld(player_name)
 
         map_data = MapData.from_image(MAP_PATH)
         self.world.player.position = pygame.Vector2(map_data.random_ground_point(PLAYER_RADIUS))

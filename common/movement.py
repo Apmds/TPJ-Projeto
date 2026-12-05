@@ -3,12 +3,7 @@
 `apply_player_drive` turns the player's input into a force on its physics body,
 so collisions can stop or push it. Both sides run it with the same inputs so
 the client's prediction matches the server's authoritative result.
-
-`simulate_movement` is the older kinematic version (no collisions), still used
-until the server and client run the physics world.
 """
-import math
-
 from pygame import Vector2
 
 from common.physics.materials import DRIVE_GAIN
@@ -16,16 +11,6 @@ from common.physics.materials import DRIVE_GAIN
 BASE_SPEED = 250.0
 MAX_SPEED = 500.0
 ACCELERATION = 100.0  # Speed increase per second while moving
-
-
-def simulate_movement(data, dt: float) -> None:
-    """Advance a PlayerData's speed and position by `dt` seconds using its move direction."""
-    update_speed(data, dt)
-    length = math.hypot(data.move_x, data.move_y)
-    if length == 0:
-        return
-    data.x += data.move_x / length * data.speed * dt
-    data.y += data.move_y / length * data.speed * dt
 
 
 def update_speed(data, dt: float) -> None:

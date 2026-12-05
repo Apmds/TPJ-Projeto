@@ -6,7 +6,9 @@ from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
 from client.props.prop import make_prop_animation_player
 from common.fsm import FSM, State, Transition
-from common.movement import ACCELERATION, BASE_SPEED, MAX_SPEED, simulate_movement
+from common.movement import ACCELERATION, BASE_SPEED, MAX_SPEED
+from common.physics.body import RigidBody
+from common.physics.entities import set_player_morph
 from common.player_data import PlayerData
 from common.prop_types import PropTypeId, get_prop_type
 
@@ -42,12 +44,10 @@ class IdleState(State):
 
 
 class RunningState(State):
+    """Moving. The physics body moves the player; this state only drives the animation."""
+
     def __init__(self) -> None:
         super().__init__("running")
-
-    def update(self, player):
-        if player.body is None:  # REMOVE the check once the server runs physics too: the body moves the player
-            simulate_movement(player.data, player.dt)
 
 
 class DeadState(State):
@@ -66,9 +66,7 @@ class Player:
         self.base_speed = BASE_SPEED
         self.max_speed = MAX_SPEED
         self.acceleration = ACCELERATION  # Speed increase per second
-        self.radius = 20
-        self.body = None  # physics body, set by the GameWorld when it runs physics
-        self.dt = 0.0
+        self._body: RigidBody | None = None  # set by the GameWorld once the map is loaded
         self.facing = "down"
         self._last_pos = self.position
         self.animation_player = _make_animation_player()
@@ -133,15 +131,30 @@ class Player:
         self._data.name = name
 
     @property
+    def body(self) -> RigidBody | None:
+        return self._body
+
+    @body.setter
+    def body(self, body: RigidBody | None) -> None:
+        """Attach a physics body: it starts at the player's position, with its morph shape."""
+        self._body = body
+        if body is not None:
+            body.position = self.position
+            set_player_morph(body, self.morph_type)
+
+    @property
     def position(self) -> pygame.Vector2:
         return pygame.Vector2(self._data.x, self._data.y)
 
     @position.setter
     def position(self, position) -> None:
+        """Move the player (and its body, if it has one) to `position`."""
         if not hasattr(position, "x") or not hasattr(position, "y"):
             raise TypeError("position must have x and y")
         self._data.x = position.x
         self._data.y = position.y
+        if self._body is not None:
+            self._body.position = position
 
     @property
     def morphed(self) -> bool:
@@ -159,6 +172,8 @@ class Player:
         if type_id == self._data.morph_type:
             return  # remote players get this every state update; keep the current sprite
         self._data.morph_type = type_id
+        if self._body is not None:
+            set_player_morph(self._body, type_id)
         self.morph_animation_player = (
             make_prop_animation_player(type_id) if type_id != PropTypeId.NONE else None
         )
@@ -191,8 +206,6 @@ class Player:
         self._data.ready = ready
 
     def update(self, dt):
-        self.dt = dt
-
         event = None
         if self.fsm.current is self.idle_state and self.move_dir:
             event = "run"

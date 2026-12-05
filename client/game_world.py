@@ -25,11 +25,11 @@ from common.physics.world import PhysicsServer, PhysicsWorld
 TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
 
 class GameWorld:
-    # REMOVE the `physics` flag once the server runs physics: always build it then
-    def __init__(self, player_name: str = "Player", physics: bool = False):
+    def __init__(self, player_name: str = "Player"):
         self.map = None     # built when the server sends the map
-        self.use_physics = physics  # REMOVE
-        self.physics: PhysicsServer | None = None  # built with the map
+        # Local copy of the server's physics, built with the map. It predicts
+        # every player and prop between server updates.
+        self.physics: PhysicsServer | None = None
         self.prop_bodies: list[tuple[Prop, RigidBody]] = []
         self.player = Player(
             randint(100, 1180),
@@ -95,18 +95,21 @@ class GameWorld:
         if message.message_type is MessageType.MAP_LOAD:
             # build the map from the tile grid the server sent
             map_data = MapData.from_bytes(message.cols, message.rows, message.tiles)
-            self.map = GameMap(map_data, TILESET_PATH)
-            # load the props the server placed in the zones
-            props = [PropData(x, y, type_id) for x, y, type_id in message.props]
+            # load the props the server placed in the zones; their order in
+            # the message is the server's prop list, so the index is the entity id
+            props = [
+                PropData(x, y, type_id, entity_id)
+                for entity_id, (x, y, type_id) in enumerate(message.props)
+            ]
             self.load_map(map_data, props)
             return True
 
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
-            self.players = {
-                name: self.players.get(name, Player(name=name))
-                for name, ready in message.players
-                if name != self.player.name
-            }
+            names = {name for name, ready in message.players if name != self.player.name}
+            for name in set(self.players) - names:
+                self.remove_player(name)
+            for name in names:
+                self.get_player(name)
             return True
 
         if message.message_type is MessageType.PLAYER_STATE_UPDATE:
@@ -114,49 +117,69 @@ class GameWorld:
             if name == self.player.name:
                 self.apply_server_state(self.player, message, local=True)
             else:
-                player = self.players.setdefault(name, Player(name=name))
-                self.apply_server_state(player, message, local=False)
+                self.apply_server_state(self.get_player(name), message, local=False)
             return True
 
         return False
 
+    def get_player(self, name: str) -> Player:
+        """Returns the remote player called `name`, created if new."""
+        player = self.players.get(name)
+        if player is None:
+            player = self.players[name] = Player(name=name)
+            if self.physics is not None:
+                self._add_player_body(player)
+        return player
+
+    def remove_player(self, name: str) -> None:
+        player = self.players.pop(name, None)
+        if player is not None and player.body is not None and self.physics is not None:
+            self.physics.world.remove_body(player.body)
+            player.body = None
+
     def load_map(self, map_data: MapData, props: list[PropData]) -> None:
         self.map = GameMap(map_data, TILESET_PATH)
         self.prop_manager.load_props(props)
-        if self.use_physics:  # REMOVE the check, keep the call
-            self.build_physics(map_data)
+        self.build_physics(map_data)
 
     def build_physics(self, map_data: MapData) -> None:
-        """Bodies for the map, the local player and the props, stepped every frame."""
-        world = PhysicsWorld()
+        """Bodies for the map, the players and the props, stepped every frame."""
+        self.physics = PhysicsServer(PhysicsWorld())
+        self.physics.pre_step.append(self._drive_players)
+        self.physics.post_step.append(self._sync_bodies)
+        world = self.physics.world
         for body in build_map_colliders(map_data):
             world.add_body(body)
 
-        self.player.body = make_player_body(self.player.position, owner=self.player)
-        world.add_body(self.player.body)
+        for player in (self.player, *self.players.values()):
+            self._add_player_body(player)
 
         self.prop_bodies = []
         for prop in self.prop_manager.props:
-            body = make_prop_body(prop.type.id, prop.pos, owner=prop)
+            body = make_prop_body(prop.type_id, prop.pos, prop.data.entity_id, owner=prop)
             world.add_body(body)
             self.prop_bodies.append((prop, body))
 
-        self.physics = PhysicsServer(world)
-        self.physics.pre_step.append(self._drive_player)
-        self.physics.post_step.append(self._sync_bodies)
+    def _add_player_body(self, player: Player) -> None:
+        player.body = make_player_body(player.position, owner=player)
+        self.physics.world.add_body(player.body)
 
-    def _drive_player(self, dt: float) -> None:
-        if not self.player.is_dead:
-            apply_player_drive(self.player.body, self.player.data, dt)
+    def _drive_players(self, dt: float) -> None:
+        # remote players are driven by the last input the server reported for them
+        for player in (self.player, *self.players.values()):
+            if not player.is_dead:
+                apply_player_drive(player.body, player.data, dt)
 
     def _sync_bodies(self, dt: float) -> None:
-        self.player.position = self.player.body.position
+        for player in (self.player, *self.players.values()):
+            player.data.x, player.data.y = player.body.position
         for prop, body in self.prop_bodies:
             prop.pos = body.position
 
     @staticmethod
     def apply_server_state(player: Player, message: Message, local: bool) -> None:
-        """Correct a player with the server's authoritative state.
+        """Correct a player with the server's authoritative state (this also
+        moves its body). The body keeps its velocity: the server doesn't send it.
 
         The local player keeps its own input (move direction) and morph, since the
         client owns those and the server's copy may be one update behind.
