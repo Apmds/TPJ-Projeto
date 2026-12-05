@@ -1,4 +1,3 @@
-# REMOVE this whole file: offline test scene for the physics, not part of the game.
 """The game world with client-side physics and no server.
 
 Run with `python -m client.main <name> --sandbox`. Loads the server's map image
