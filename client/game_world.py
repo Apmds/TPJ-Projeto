@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pygame
 
-from common.messages import Message, MessageType
+from common.messages import Message, MessageType, PlayerState, PropState
 from common.prop_data import PropData
 from client.camera import Camera
 from client.debug_overlay import DebugOverlay
@@ -43,7 +43,10 @@ class GameWorld:
         # Local copy of the server's physics, built with the map. It predicts
         # every player and prop between server updates.
         self.physics: PhysicsServer | None = None
-        self.prop_bodies: list[tuple[Prop, RigidBody]] = []
+        self.prop_bodies: list[tuple[Prop, RigidBody]] = []  # index = prop entity id
+        # latest WORLD_STATE applied: its tick, and the last input of ours the server had applied
+        self.server_tick: int | None = None
+        self.acked_input_seq = 0
         self.player = Player(
             randint(100, 1180),
             randint(100, 620),
@@ -130,12 +133,8 @@ class GameWorld:
                 self.get_player(name)
             return True
 
-        if message.message_type is MessageType.PLAYER_STATE_UPDATE:
-            name = message.name.rstrip(bytes(1)).decode("utf-8", errors="replace")
-            if name == self.player.name:
-                self.apply_server_state(self.player, message, local=True)
-            else:
-                self.apply_server_state(self.get_player(name), message, local=False)
+        if message.message_type is MessageType.WORLD_STATE:
+            self.apply_world_state(message)
             return True
 
         return False
@@ -194,19 +193,45 @@ class GameWorld:
         for prop, body in self.prop_bodies:
             prop.pos = body.position
 
+    def apply_world_state(self, message: Message) -> None:
+        """Snap every player and prop to the server's state, then keep
+        simulating locally until the next one. States older than the last one
+        applied (reordered datagrams) are ignored."""
+        if self.server_tick is not None and message.tick <= self.server_tick:
+            return
+        self.server_tick = message.tick
+        self.acked_input_seq = message.last_input_seq
+
+        for state in message.players:
+            if state.name == self.player.name:
+                self.apply_player_state(self.player, state, local=True)
+            else:
+                self.apply_player_state(self.get_player(state.name), state, local=False)
+        for state in message.props:
+            self.apply_prop_state(state)
+
     @staticmethod
-    def apply_server_state(player: Player, message: Message, local: bool) -> None:
-        """Correct a player with the server's authoritative state (this also
-        moves its body). The body keeps its velocity: the server doesn't send it.
+    def apply_player_state(player: Player, state: PlayerState, local: bool) -> None:
+        """Correct a player (and its body) with the server's authoritative state.
 
         The local player keeps its own input (move direction) and morph, since the
         client owns those and the server's copy may be one update behind.
         """
-        player.position = pygame.Vector2(*message.position)
-        player.current_speed = message.speed
+        player.position = pygame.Vector2(state.x, state.y)
+        if player.body is not None:
+            player.body.velocity = (state.vx, state.vy)
+        player.current_speed = state.speed
         if not local:
-            player.move_dir = message.move_dir
-            player.morph_type = message.morph_type
+            player.move_dir = (state.move_x, state.move_y)
+            player.morph_type = state.morph_type
+
+    def apply_prop_state(self, state: PropState) -> None:
+        if not 0 <= state.entity_id < len(self.prop_bodies):
+            return  # unknown prop (e.g. a state from before the map load)
+        prop, body = self.prop_bodies[state.entity_id]
+        body.position = (state.x, state.y)
+        body.velocity = (state.vx, state.vy)
+        prop.pos = body.position
 
     def draw(self, local_player_name: str) -> None:
         if self.map is not None:
@@ -252,6 +277,7 @@ class GameWorld:
         static = sum(body.kind is BodyKind.STATIC for body in world.bodies)
         return [
             f"tick    {self.physics.tick}  ({self.physics.rate} Hz)",
+            f"server  tick {self.server_tick}  acked input {self.acked_input_seq}",
             f"bodies  {len(world.bodies)}  ({static} static, {len(world.bodies) - static} moving)",
             f"contacts {len(world.contacts)}  triggers {len(world.trigger_events)}",
             f"props   {len(self.prop_manager.props)}",

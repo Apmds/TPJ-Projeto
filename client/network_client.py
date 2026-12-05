@@ -15,6 +15,7 @@ class NetworkClient:
         self.last_heartbeat_response = time.monotonic()
         self.registered = False
         self.ready = False
+        self.input_seq = 0  # sequence number of the last PLAYER_INPUT sent
 
         self.connection = Connection(
             socket.socket(socket.AF_INET, socket.SOCK_DGRAM), (host, port)
@@ -47,16 +48,11 @@ class NetworkClient:
 
         if player is not None:
             data = player.data
+            self.input_seq += 1
             Protocol.send_message(
                 self.connection,
-                Protocol.player_state_update(
-                    self.player_name,
-                    data.x,
-                    data.y,
-                    data.speed,
-                    data.move_x,
-                    data.move_y,
-                    data.morph_type,
+                Protocol.player_input(
+                    self.input_seq, data.move_x, data.move_y, data.morph_type, self.player_name
                 ),
             )
 

@@ -3,7 +3,7 @@ import logging
 import pygame
 
 from common.protocol import Connection, Protocol
-from common.messages import Message, PlayerRole, PlayerStateUpdateMessage
+from common.messages import Message, PlayerInputMessage, PlayerRole
 from common.movement import BASE_SPEED, apply_player_drive
 from common.physics.body import RigidBody
 from common.physics.entities import make_player_body, make_prop_body, set_player_morph
@@ -83,13 +83,13 @@ class GameState:
         player_list = [(player.name, player.ready) for player in self.players.values()]
         self.broadcast(Protocol.player_list_update(player_list))
 
-    def apply_player_input(self, sender: Connection, message: PlayerStateUpdateMessage) -> None:
-        """Take a client's input (move direction, morph) from its state update.
-
-        Position and speed in the message are the client's prediction and are
-        ignored: the server simulates them itself in `simulate`.
-        """
+    def apply_player_input(self, sender: Connection, message: PlayerInputMessage) -> None:
+        """Take a client's input (move direction, morph). Inputs older than the
+        last one applied (reordered datagrams) are ignored."""
         player = self.players[sender]
+        if message.input_seq <= player.input_seq:
+            return
+        player.input_seq = message.input_seq
         player.move_x, player.move_y = message.move_dir
         if message.morph_type != player.morph_type:
             player.morph_type = message.morph_type
@@ -111,10 +111,29 @@ class GameState:
         for prop, body in zip(self.props, self.prop_bodies):
             prop.x, prop.y = body.position
 
-    def broadcast_player_states(self) -> None:
-        """Send every player's state to every player (including their own)."""
-        for player in self.players.values():
-            self.broadcast(player.asPlayerStateUpdateMessage())
+    def world_state_arrays(self) -> tuple[list[tuple], list[tuple]]:
+        """The players and props elements of a WORLD_STATE message."""
+        players = []
+        for conn, player in self.players.items():
+            body = self.player_bodies.get(conn)
+            vx, vy = body.velocity if body is not None else (0.0, 0.0)
+            players.append((
+                player.name, player.x, player.y, vx, vy, player.speed,
+                player.move_x, player.move_y, player.morph_type,
+            ))
+        props = [
+            (prop.entity_id, prop.x, prop.y, body.velocity.x, body.velocity.y)
+            for prop, body in zip(self.props, self.prop_bodies)
+        ]
+        return players, props
+
+    def broadcast_world_state(self) -> None:
+        """Send every client the whole world, with the last input applied for that client."""
+        players, props = self.world_state_arrays()
+        for conn, player in self.players.items():
+            Protocol.send_message(
+                conn, Protocol.world_state(self.physics.tick, player.input_seq, players, props)
+            )
 
     def assign_roles(self) -> None:
         """Pick a random seeker, make everyone else a hider, and send roles to all players."""

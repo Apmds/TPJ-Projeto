@@ -36,7 +36,7 @@ class ServerState(State):
         elif message.message_type is MessageType.MAP_LOAD_RESPONSE:
             if message.request_id == game.map_request_id:
                 logging.debug(f"Map load acknowledged by {conn.address}")
-        elif message.message_type is MessageType.PLAYER_STATE_UPDATE:
+        elif message.message_type is MessageType.PLAYER_INPUT:
             if message.morph_type != PropTypeId.NONE and message.morph_type not in PROP_TYPES:
                 logging.warning(f"Invalid morph type {message.morph_type} from {conn.address}")
                 return None
@@ -114,7 +114,7 @@ class PreGameState(ServerState):
     def update(self, server):
         # TODO: pregame timer; set server.event = "pregame_timer_ends" when it ends.
         server.game.simulate()
-        server.game.broadcast_player_states()
+        server.game.broadcast_world_state()
 
 class GameplayState(ServerState):
     def __init__(self):
@@ -123,7 +123,7 @@ class GameplayState(ServerState):
     def update(self, server):
         # TODO: round timer and win conditions ("round_timer_ends", "seekers_win", "hiders_win").
         server.game.simulate()
-        server.game.broadcast_player_states()
+        server.game.broadcast_world_state()
 
     def exit(self, server):
         # back to the waiting room: no bodies until the next round

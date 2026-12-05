@@ -1,11 +1,12 @@
 from enum import IntEnum
 from struct import Struct
+from typing import NamedTuple
 
 class MessageType(IntEnum):
     UNKNOWN = 0
     REGISTER = 1
     REGISTER_RESPONSE = 2
-    PLAYER_STATE_UPDATE = 3
+    PLAYER_INPUT = 3
     PLAYER_LIST_UPDATE = 4
     HEARTBEAT = 5
     LEAVE_GAME = 6
@@ -13,6 +14,7 @@ class MessageType(IntEnum):
     PLAYER_ROLE_ASSIGN = 8
     MAP_LOAD = 9
     MAP_LOAD_RESPONSE = 10
+    WORLD_STATE = 11
 
 HEADER_STRUCT = Struct("<B") # Server -> client: message type
 CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player name
@@ -22,13 +24,18 @@ PLAYER_NAME_STRUCT = Struct("<16s")
 PLAYER_READY_STRUCT = Struct("<16s?") # Player list element: name, ready
 PLAYER_ROLE_STRUCT = Struct("<16sB") # Role assign element: name, role
 MAP_LOAD_PREFIX_STRUCT = Struct("<HHH") # Map load fields before the tiles: request id, columns, rows
-PLAYER_DATA_STRUCT = Struct("<dddbbH") # Position, speed, move direction, morph prop type (0 = not morphed) (name in header)
-PROP_DATA_STRUCT = Struct("<ddH") # x, y (center), prop type
+PLAYER_INPUT_STRUCT = Struct("<IbbH") # Input sequence number, move direction, morph prop type (0 = not morphed)
+# Map load prop element: x, y (center), prop type. A prop's entity id is its index in the array.
+PROP_DATA_STRUCT = Struct("<ddH")
+WORLD_STATE_PREFIX_STRUCT = Struct("<II") # Physics tick, last input sequence number the server applied for the receiver
+# World state player element: name, x, y, vx, vy, speed, move direction, morph prop type
+PLAYER_STATE_STRUCT = Struct("<16sddddfbbH")
+PROP_STATE_STRUCT = Struct("<Hdddd") # World state prop element: entity id, x, y, vx, vy
 
 DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<"), # Player name travels in the client header
     MessageType.REGISTER_RESPONSE: Struct("<HB"),
-    MessageType.PLAYER_STATE_UPDATE: PLAYER_DATA_STRUCT,
+    MessageType.PLAYER_INPUT: PLAYER_INPUT_STRUCT,
     MessageType.HEARTBEAT: Struct("<"),
     MessageType.LEAVE_GAME: Struct("<"),
     MessageType.READY_STATE: Struct("<?"),
@@ -41,6 +48,7 @@ CLIENT_MESSAGE_TYPES = frozenset({
     MessageType.READY_STATE,
     MessageType.LEAVE_GAME,
     MessageType.MAP_LOAD_RESPONSE,
+    MessageType.PLAYER_INPUT,
 })
 
 # Messages only ever sent by the server (always carry the plain header).
@@ -49,20 +57,16 @@ SERVER_MESSAGE_TYPES = frozenset({
     MessageType.PLAYER_LIST_UPDATE,
     MessageType.PLAYER_ROLE_ASSIGN,
     MessageType.MAP_LOAD,
+    MessageType.WORLD_STATE,
 })
 
-# HEARTBEAT and PLAYER_STATE_UPDATE are sent in both directions.
-# HEARTBEAT: client header when sent by a client, plain header when sent by the server.
-# PLAYER_STATE_UPDATE: always the named header. The name is the sender when a
-# client sends it, and the player the state belongs to when the server relays it.
-ALWAYS_NAMED_MESSAGE_TYPES = frozenset({
-    MessageType.PLAYER_STATE_UPDATE,
-})
+# HEARTBEAT is sent in both directions: with the client header when a client
+# sends it, with the plain header when the server answers.
 
 
 def has_named_header(message_type, from_client: bool) -> bool:
-    """Whether a message's header carries a player name."""
-    return from_client or message_type in ALWAYS_NAMED_MESSAGE_TYPES
+    """Whether a message's header carries a player name: only messages from clients do."""
+    return from_client
 
 
 def encode_player_name(name) -> bytes:
@@ -266,32 +270,86 @@ class PlayerListUpdateMessage(Message):
         check_message_end(data, end)
         return cls(players)
 
-class PlayerStateUpdateMessage(Message):
-    """Message sent by the client or server to update the state of a set of players."""
+class PlayerInputMessage(Message):
+    """Message sent by a client every frame with its input.
 
-    def __init__(
-        self,
-        name,
-        x,
-        y,
-        speed,
-        move_x=0,
-        move_y=0,
-        morph_type=0,
-    ):
-        """`name` goes in the header: the sender when a client sends it, the
-        player the state belongs to when the server sends it."""
-        data_struct = DATA_STRUCTS[MessageType.PLAYER_STATE_UPDATE]
-        data = pack_header(MessageType.PLAYER_STATE_UPDATE, name) + data_struct.pack(
-            x, y, speed, move_x, move_y, morph_type
+    `input_seq` grows by one per message, so the server can drop inputs that
+    arrive out of order and tell the client which input it applied last.
+    """
+
+    def __init__(self, input_seq, move_x, move_y, morph_type, sender):
+        data_struct = DATA_STRUCTS[MessageType.PLAYER_INPUT]
+        data = pack_header(MessageType.PLAYER_INPUT, sender) + data_struct.pack(
+            input_seq, move_x, move_y, morph_type
         )
         super().__init__(data, data_struct, has_sender=True)
 
-        self.name = self.sender
-        self.position = (x, y)
-        self.speed = speed
+        self.input_seq = input_seq
         self.move_dir = (move_x, move_y)
         self.morph_type = morph_type
+
+
+class PlayerState(NamedTuple):
+    """One player in a WorldStateMessage."""
+
+    name: str
+    x: float
+    y: float
+    vx: float
+    vy: float
+    speed: float
+    move_x: int
+    move_y: int
+    morph_type: int
+
+
+class PropState(NamedTuple):
+    """One prop in a WorldStateMessage. `entity_id` is the prop's index in the map load."""
+
+    entity_id: int
+    x: float
+    y: float
+    vx: float
+    vy: float
+
+
+class WorldStateMessage(Message):
+    """Message sent by the server to each client every tick: every player and prop.
+
+    Layout: WORLD_STATE_PREFIX_STRUCT (tick, last input sequence number applied
+    for the receiving client), then the players array (PLAYER_STATE_STRUCT
+    elements), then the props array (PROP_STATE_STRUCT elements).
+    """
+
+    def __init__(self, tick, last_input_seq, players, props):
+        encoded_players = [
+            (encode_player_name(name), *rest) for name, *rest in players
+        ]
+        data = (
+            HEADER_STRUCT.pack(MessageType.WORLD_STATE)
+            + WORLD_STATE_PREFIX_STRUCT.pack(tick, last_input_seq)
+            + pack_array(PLAYER_STATE_STRUCT, encoded_players)
+            + pack_array(PROP_STATE_STRUCT, props)
+        )
+        super().__init__(data, None)
+        self.tick = tick
+        self.last_input_seq = last_input_seq
+        self.players = [
+            PlayerState(name.rstrip(bytes(1)).decode("utf-8", errors="replace"), *rest)
+            for name, *rest in encoded_players
+        ]
+        self.props = [PropState(*prop) for prop in props]
+
+    @classmethod
+    def from_bytes(cls, data: bytes):
+        prefix_end = HEADER_STRUCT.size + WORLD_STATE_PREFIX_STRUCT.size
+        if len(data) < prefix_end:
+            raise ValueError("invalid world state message size")
+        tick, last_input_seq = WORLD_STATE_PREFIX_STRUCT.unpack_from(data, HEADER_STRUCT.size)
+        players, offset = unpack_array(PLAYER_STATE_STRUCT, data, prefix_end)
+        props, end = unpack_array(PROP_STATE_STRUCT, data, offset)
+        check_message_end(data, end)
+        return cls(tick, last_input_seq, players, props)
 
 
 class HeartbeatMessage(Message):

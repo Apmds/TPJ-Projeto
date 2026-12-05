@@ -11,7 +11,10 @@ from common.messages import (
     PLAYER_NAME_STRUCT,
     PLAYER_READY_STRUCT,
     PLAYER_ROLE_STRUCT,
+    PLAYER_STATE_STRUCT,
     PROP_DATA_STRUCT,
+    PROP_STATE_STRUCT,
+    WORLD_STATE_PREFIX_STRUCT,
     HeartbeatMessage,
     LeaveGameMessage,
     MapLoadMessage,
@@ -19,12 +22,13 @@ from common.messages import (
     Message,
     MessageType,
     PlayerListUpdateMessage,
+    PlayerInputMessage,
     PlayerRoleAssignMessage,
-    PlayerStateUpdateMessage,
     ReadyStateMessage,
     RegisterMessage,
     RegisterResponse,
     SERVER_MESSAGE_TYPES,
+    WorldStateMessage,
     array_size,
     has_named_header,
 )
@@ -53,16 +57,14 @@ class Protocol:
         return PlayerRoleAssignMessage(roles)
 
     @staticmethod
-    def player_state_update(
-        name,
-        x,
-        y,
-        speed,
-        move_x=0,
-        move_y=0,
-        morph_type=0,
-    ) -> PlayerStateUpdateMessage:
-        return PlayerStateUpdateMessage(name, x, y, speed, move_x, move_y, morph_type)
+    def player_input(input_seq, move_x, move_y, morph_type, sender) -> PlayerInputMessage:
+        return PlayerInputMessage(input_seq, move_x, move_y, morph_type, sender)
+
+    @staticmethod
+    def world_state(tick, last_input_seq, players, props) -> WorldStateMessage:
+        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type) tuples.
+        `props`: (entity_id, x, y, vx, vy) tuples."""
+        return WorldStateMessage(tick, last_input_seq, players, props)
 
     @staticmethod
     def heartbeat(sender=None) -> HeartbeatMessage:
@@ -101,7 +103,11 @@ class Protocol:
         """
         connection.begin_message()
         try:
-            return Protocol._parse_message(connection, from_client)
+            message = Protocol._parse_message(connection, from_client)
+            leftover = connection.unread_size()
+            if leftover:
+                raise ValueError(f"{leftover} unexpected bytes after the {message.message_type.name} message")
+            return message
         except (ValueError, TypeError, StructError) as error:
             logging.warning(f"Dropped invalid message from {connection.address}: {error}")
             return None
@@ -145,6 +151,12 @@ class Protocol:
             array = Protocol._receive_array(connection, PROP_DATA_STRUCT)
             return MapLoadMessage.from_bytes(header + prefix + tiles + array)
 
+        if message_type is MessageType.WORLD_STATE:
+            prefix = Protocol._receive_exact(connection, WORLD_STATE_PREFIX_STRUCT.size)
+            players = Protocol._receive_array(connection, PLAYER_STATE_STRUCT)
+            props = Protocol._receive_array(connection, PROP_STATE_STRUCT)
+            return WorldStateMessage.from_bytes(header + prefix + players + props)
+
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
 
@@ -157,9 +169,9 @@ class Protocol:
         if message_type is MessageType.MAP_LOAD_RESPONSE:
             (request_id,) = data_struct.unpack(payload)
             return MapLoadResponse(request_id, sender)
-        if message_type is MessageType.PLAYER_STATE_UPDATE:
-            x, y, speed, move_x, move_y, morph_type = data_struct.unpack(payload)
-            return PlayerStateUpdateMessage(sender, x, y, speed, move_x, move_y, morph_type)
+        if message_type is MessageType.PLAYER_INPUT:
+            input_seq, move_x, move_y, morph_type = data_struct.unpack(payload)
+            return PlayerInputMessage(input_seq, move_x, move_y, morph_type, sender)
         if message_type is MessageType.HEARTBEAT:
             return HeartbeatMessage(sender)
         if message_type is MessageType.LEAVE_GAME:
@@ -236,6 +248,10 @@ class Connection:
             return self.sock.recv(size)
 
         raise ValueError("datagram ended before the message was complete")
+
+    def unread_size(self) -> int:
+        """Bytes of the current UDP datagram not read yet (always 0 for TCP)."""
+        return len(self._pending)
 
     def setblocking(self, flag: bool) -> None:
         self.sock.setblocking(flag)
