@@ -7,6 +7,7 @@ import pygame
 from common.messages import Message, MessageType
 from common.prop_data import PropData
 from client.camera import Camera
+from client.debug_overlay import DebugOverlay
 from client.renderer import Renderer
 from client.event_manager import Event, EventManager, EventType, EventKeys
 from client.player.controller import PlayerController
@@ -16,13 +17,25 @@ from client.props.prop_manager import PropManager
 from client.game_map import GameMap
 from common.map_data import MapData
 from common.movement import apply_player_drive
-from common.physics.body import RigidBody
+from common.physics.body import BodyKind, RigidBody
+from common.physics.collider import Layer
 from common.physics.entities import make_player_body, make_prop_body
 from common.physics.map_colliders import build_map_colliders
+from common.physics.shapes import Circle
 from common.physics.world import PhysicsServer, PhysicsWorld
 
 
 TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
+
+# Debug overlay: collider outline colors per layer, and how far (in seconds of
+# travel) the velocity line reaches.
+COLLIDER_COLORS = {
+    Layer.MAP: (255, 70, 70),
+    Layer.PLAYER: (80, 255, 120),
+    Layer.PROP: (255, 210, 60),
+}
+TRIGGER_COLOR = (80, 200, 255)
+VELOCITY_LINE_TIME = 0.15
 
 class GameWorld:
     def __init__(self, player_name: str = "Player"):
@@ -48,6 +61,11 @@ class GameWorld:
         self.camera = Camera(self.renderer.display.size, self.player.position, 2)
         self.camera_follow_speed = 8.0
         self.renderer.attach_camera(self.camera)
+
+        self.debug_overlay = DebugOverlay.get_instance()
+        self.debug_overlay.add_world_layer("colliders", self.draw_colliders)
+        self.debug_overlay.add_section("Physics", self.debug_physics_lines)
+        self.debug_overlay.add_section("Players", self.debug_player_lines)
 
     def get_nearest_prop(self) -> Prop | None:
         return self.prop_manager.find_nearest(self.player.position)
@@ -201,7 +219,75 @@ class GameWorld:
 
         self.player.draw()
 
+    # ---------------------------------------------------------- debug overlay
+
+    def draw_colliders(self, renderer: Renderer) -> None:
+        """Outline every collider; moving bodies also get a line along their velocity."""
+        if self.physics is None:
+            return
+        visible = self.camera.visible_rect()
+        for body in self.physics.world.bodies:
+            min_x, min_y, max_x, max_y = body.bounds()
+            if max_x < visible.left or min_x > visible.right or max_y < visible.top or min_y > visible.bottom:
+                continue
+
+            collider = body.collider
+            color = TRIGGER_COLOR if collider.is_trigger else COLLIDER_COLORS.get(collider.layer, (255, 255, 255))
+            center = collider.center(body.position)
+            if isinstance(collider.shape, Circle):
+                renderer.draw_circle(color, center, collider.shape.radius, width=1)
+            else:
+                # in screen space, so fractional world positions aren't truncated
+                top_left = renderer.world_to_screen((min_x, min_y))
+                size = ((max_x - min_x) * renderer.zoom, (max_y - min_y) * renderer.zoom)
+                renderer.draw_rect(color, top_left, size, width=1, ui=True)
+
+            if body.kind is not BodyKind.STATIC and body.velocity:
+                renderer.draw_line(color, center, center + body.velocity * VELOCITY_LINE_TIME)
+
+    def debug_physics_lines(self) -> list[str]:
+        if self.physics is None:
+            return ["no map loaded yet"]
+        world = self.physics.world
+        static = sum(body.kind is BodyKind.STATIC for body in world.bodies)
+        return [
+            f"tick    {self.physics.tick}  ({self.physics.rate} Hz)",
+            f"bodies  {len(world.bodies)}  ({static} static, {len(world.bodies) - static} moving)",
+            f"contacts {len(world.contacts)}  triggers {len(world.trigger_events)}",
+            f"props   {len(self.prop_manager.props)}",
+            f"camera  ({self.camera.x:7.1f}, {self.camera.y:7.1f})  zoom {self.camera.zoom:.2f}",
+        ]
+
+    def debug_player_lines(self) -> list[str]:
+        player = self.player
+        body = player.body
+        lines = [
+            f"{player.name} (you)  {player.state.name}, facing {player.facing}",
+            f"pos     ({player.position.x:7.1f}, {player.position.y:7.1f})",
+            f"input   ({player.move_dir.x:+.0f}, {player.move_dir.y:+.0f})  speed {player.current_speed:5.1f}",
+            f"morph   {player.morph_type.name}",
+        ]
+        if body is not None:
+            shape = body.collider.shape
+            shape_text = f"circle r={shape.radius:g}" if isinstance(shape, Circle) else f"box {shape.size[0]:g}x{shape.size[1]:g}"
+            lines += [
+                f"vel     ({body.velocity.x:+7.1f}, {body.velocity.y:+7.1f})  |v| {body.velocity.length():5.1f}",
+                f"body    {shape_text}  mass {body.mass:g}  drag {body.linear_drag:g}",
+            ]
+        prop = self.get_nearest_prop()
+        if prop is not None:
+            lines.append(f"nearest {prop.type_id.name} at {prop.distance_to(player.position):.1f}")
+        for name, other in self.players.items():
+            speed = other.body.velocity.length() if other.body is not None else 0.0
+            lines.append(
+                f"{name:<8.8} ({other.position.x:6.1f}, {other.position.y:6.1f}) |v| {speed:5.1f} {other.morph_type.name}"
+            )
+        return lines
+
     def close(self) -> None:
+        self.debug_overlay.remove_world_layer("colliders")
+        self.debug_overlay.remove_section("Physics")
+        self.debug_overlay.remove_section("Players")
         if self.renderer.camera is self.camera:
             self.renderer.detach_camera()
         self.event_manager.unregister_handler(EventType.KEYDOWN, self.handle_keydown)

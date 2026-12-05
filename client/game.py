@@ -1,6 +1,7 @@
 from client.menus.main_menu import MainMenu
 from client.menus.game_menu import GameMenu
 from client.menus.waiting_menu import WaitingMenu
+from client.debug_overlay import DebugOverlay
 from client.event_manager import Event, EventManager, EventType
 from client.renderer import Renderer
 
@@ -17,6 +18,9 @@ class Game:
             EventType.CONNECTION_FAILED, self.handle_connection_failed
         )
         self.event_manager.register_handler(EventType.GAME_STARTED, self.handle_game_started)
+
+        self.debug_overlay = DebugOverlay.get_instance()
+        self.debug_overlay.add_section("Game", self.debug_lines)
 
         self.current_menu = MainMenu()
 
@@ -43,6 +47,10 @@ class Game:
 
     def draw(self):
         self.current_menu.draw()
+        self.debug_overlay.draw()
+
+    def debug_lines(self) -> list[str]:
+        return [f"menu    {type(self.current_menu).__name__}"]
 
     def handle_quit(self, event: Event) -> bool:
         if isinstance(self.current_menu, (GameMenu, WaitingMenu)):

@@ -27,6 +27,7 @@ class EventKeys:
     A = pygame.K_a
     D = pygame.K_d
     E = pygame.K_e
+    G = pygame.K_g
 
     BACKSPACE = pygame.K_BACKSPACE
     DELETE = pygame.K_DELETE
