@@ -196,6 +196,21 @@ class Renderer:
             self.__target(surf), color, self.__to_screen(center, ui), radius * zoom, self.__scale_width(width, zoom)
         )
 
+    def draw_line(
+        self,
+        color: Color,
+        start: Point,
+        end: Point,
+        width: int = 1,
+        ui: bool = False,
+        surf: Surface | None = None,
+    ) -> Rect:
+        zoom = self.__zoom(ui)
+        return pygame.draw.line(
+            self.__target(surf), color, self.__to_screen(start, ui), self.__to_screen(end, ui),
+            self.__scale_width(width, zoom),
+        )
+
     # --------------------------------------------------------------- sprites
 
     def blit(

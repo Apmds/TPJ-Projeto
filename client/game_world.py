@@ -1,30 +1,56 @@
 import math
 from random import randint
+from pathlib import Path
 
 import pygame
 
-from common.messages import Message, MessageType
+from common.messages import Message, MessageType, PlayerState, PropState
 from common.prop_data import PropData
 from client.camera import Camera
+from client.debug_overlay import DebugOverlay
 from client.renderer import Renderer
 from client.event_manager import Event, EventManager, EventType, EventKeys
 from client.player.controller import PlayerController
 from client.player.player import Player
 from client.props.prop import Prop
 from client.props.prop_manager import PropManager
-from pathlib import Path
-from game_map import GameMap
+from client.game_map import GameMap
 from common.map_data import MapData
+from common.movement import apply_player_drive
+from common.physics.body import BodyKind, RigidBody
+from common.physics.collider import Layer
+from common.physics.entities import make_player_body, make_prop_body
+from common.physics.map_colliders import build_map_colliders
+from common.physics.shapes import Circle
+from common.physics.world import PhysicsServer, PhysicsWorld
 
 
 TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
 
+# Debug overlay: collider outline colors per layer, and how far (in seconds of
+# travel) the velocity line reaches.
+COLLIDER_COLORS = {
+    Layer.MAP: (255, 70, 70),
+    Layer.PLAYER: (80, 255, 120),
+    Layer.PROP: (255, 210, 60),
+}
+TRIGGER_COLOR = (80, 200, 255)
+VELOCITY_LINE_TIME = 0.15
+
 class GameWorld:
-    def __init__(self):
+    def __init__(self, player_name: str = "Player"):
         self.map = None     # built when the server sends the map
+        # Local copy of the server's physics, built with the map. It predicts
+        # every player and prop between server updates.
+        self.physics: PhysicsServer | None = None
+        self.prop_bodies: list[tuple[Prop, RigidBody]] = []  # index = prop entity id
+        # latest WORLD_STATE applied: its tick, and the last input of ours the server had applied
+        self.server_tick: int | None = None
+        self.acked_input_seq = 0
         self.player = Player(
             randint(100, 1180),
             randint(100, 620),
+            player_name,
         )
         self.players: dict[str, Player] = {}
         self.controller = PlayerController(self.player)
@@ -38,6 +64,11 @@ class GameWorld:
         self.camera = Camera(self.renderer.display.size, self.player.position, 2)
         self.camera_follow_speed = 8.0
         self.renderer.attach_camera(self.camera)
+
+        self.debug_overlay = DebugOverlay.get_instance()
+        self.debug_overlay.add_world_layer("colliders", self.draw_colliders)
+        self.debug_overlay.add_section("Physics", self.debug_physics_lines)
+        self.debug_overlay.add_section("Players", self.debug_player_lines)
 
     def get_nearest_prop(self) -> Prop | None:
         return self.prop_manager.find_nearest(self.player.position)
@@ -63,6 +94,8 @@ class GameWorld:
 
     def update(self, dt: float) -> None:
         self.controller.update()
+        if self.physics is not None:
+            self.physics.update(dt)
         self.player.update(dt)
         for player in self.players.values():
             player.update(dt)
@@ -83,27 +116,122 @@ class GameWorld:
         if message.message_type is MessageType.MAP_LOAD:
             # build the map from the tile grid the server sent
             map_data = MapData.from_bytes(message.cols, message.rows, message.tiles)
-            self.map = GameMap(map_data, TILESET_PATH)
-            # load the props the server placed in the zones
-            props = [PropData(x, y, type_id) for x, y, type_id in message.props]
-            self.prop_manager.load_props(props)
+            # load the props the server placed in the zones; their order in
+            # the message is the server's prop list, so the index is the entity id
+            props = [
+                PropData(x, y, type_id, entity_id)
+                for entity_id, (x, y, type_id) in enumerate(message.props)
+            ]
+            self.load_map(map_data, props)
             return True
 
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
-            self.players = {
-                name: self.players.get(name, Player())
-                for name, ready in message.players
-            }
+            names = {name for name, ready in message.players if name != self.player.name}
+            for name in set(self.players) - names:
+                self.remove_player(name)
+            for name in names:
+                self.get_player(name)
             return True
 
-        if message.message_type is MessageType.PLAYER_STATE_UPDATE:
-            name = message.name.rstrip(bytes(1)).decode("utf-8", errors="replace")
-            player = self.players.setdefault(name, Player())
-            player.position = pygame.Vector2(*message.position)
-            player.morph_type = message.morph_type
+        if message.message_type is MessageType.WORLD_STATE:
+            self.apply_world_state(message)
             return True
 
         return False
+
+    def get_player(self, name: str) -> Player:
+        """Returns the remote player called `name`, created if new."""
+        player = self.players.get(name)
+        if player is None:
+            player = self.players[name] = Player(name=name)
+            if self.physics is not None:
+                self._add_player_body(player)
+        return player
+
+    def remove_player(self, name: str) -> None:
+        player = self.players.pop(name, None)
+        if player is not None and player.body is not None and self.physics is not None:
+            self.physics.world.remove_body(player.body)
+            player.body = None
+
+    def load_map(self, map_data: MapData, props: list[PropData]) -> None:
+        self.map = GameMap(map_data, TILESET_PATH)
+        self.prop_manager.load_props(props)
+        self.build_physics(map_data)
+
+    def build_physics(self, map_data: MapData) -> None:
+        """Bodies for the map, the players and the props, stepped every frame."""
+        self.physics = PhysicsServer(PhysicsWorld())
+        self.physics.pre_step.append(self._drive_players)
+        self.physics.post_step.append(self._sync_bodies)
+        world = self.physics.world
+        for body in build_map_colliders(map_data):
+            world.add_body(body)
+
+        for player in (self.player, *self.players.values()):
+            self._add_player_body(player)
+
+        self.prop_bodies = []
+        for prop in self.prop_manager.props:
+            body = make_prop_body(prop.type_id, prop.pos, prop.data.entity_id, owner=prop)
+            world.add_body(body)
+            self.prop_bodies.append((prop, body))
+
+    def _add_player_body(self, player: Player) -> None:
+        player.body = make_player_body(player.position, owner=player)
+        self.physics.world.add_body(player.body)
+
+    def _drive_players(self, dt: float) -> None:
+        # remote players are driven by the last input the server reported for them
+        for player in (self.player, *self.players.values()):
+            if not player.is_dead:
+                apply_player_drive(player.body, player.data, dt)
+
+    def _sync_bodies(self, dt: float) -> None:
+        for player in (self.player, *self.players.values()):
+            player.data.x, player.data.y = player.body.position
+        for prop, body in self.prop_bodies:
+            prop.pos = body.position
+
+    def apply_world_state(self, message: Message) -> None:
+        """Snap every player and prop to the server's state, then keep
+        simulating locally until the next one. States older than the last one
+        applied (reordered datagrams) are ignored."""
+        if self.server_tick is not None and message.tick <= self.server_tick:
+            return
+        self.server_tick = message.tick
+        self.acked_input_seq = message.last_input_seq
+
+        for state in message.players:
+            if state.name == self.player.name:
+                self.apply_player_state(self.player, state, local=True)
+            else:
+                self.apply_player_state(self.get_player(state.name), state, local=False)
+        for state in message.props:
+            self.apply_prop_state(state)
+
+    @staticmethod
+    def apply_player_state(player: Player, state: PlayerState, local: bool) -> None:
+        """Correct a player (and its body) with the server's authoritative state.
+
+        The local player keeps its own input (move direction) and morph, since the
+        client owns those and the server's copy may be one update behind.
+        """
+        player.position = pygame.Vector2(state.x, state.y)
+        if player.body is not None:
+            player.body.velocity = (state.vx, state.vy)
+        player.current_speed = state.speed
+        if not local:
+            player.move_dir = (state.move_x, state.move_y)
+            player.morph_type = state.morph_type
+
+    def apply_prop_state(self, state: PropState) -> None:
+        if not 0 <= state.entity_id < len(self.prop_bodies):
+            return  # unknown prop (e.g. a state from before the map load)
+        prop, body = self.prop_bodies[state.entity_id]
+        body.position = (state.x, state.y)
+        body.velocity = (state.vx, state.vy)
+        prop.pos = body.position
 
     def draw(self, local_player_name: str) -> None:
         if self.map is not None:
@@ -116,7 +244,76 @@ class GameWorld:
 
         self.player.draw()
 
+    # ---------------------------------------------------------- debug overlay
+
+    def draw_colliders(self, renderer: Renderer) -> None:
+        """Outline every collider; moving bodies also get a line along their velocity."""
+        if self.physics is None:
+            return
+        visible = self.camera.visible_rect()
+        for body in self.physics.world.bodies:
+            min_x, min_y, max_x, max_y = body.bounds()
+            if max_x < visible.left or min_x > visible.right or max_y < visible.top or min_y > visible.bottom:
+                continue
+
+            collider = body.collider
+            color = TRIGGER_COLOR if collider.is_trigger else COLLIDER_COLORS.get(collider.layer, (255, 255, 255))
+            center = collider.center(body.position)
+            if isinstance(collider.shape, Circle):
+                renderer.draw_circle(color, center, collider.shape.radius, width=1)
+            else:
+                # in screen space, so fractional world positions aren't truncated
+                top_left = renderer.world_to_screen((min_x, min_y))
+                size = ((max_x - min_x) * renderer.zoom, (max_y - min_y) * renderer.zoom)
+                renderer.draw_rect(color, top_left, size, width=1, ui=True)
+
+            if body.kind is not BodyKind.STATIC and body.velocity:
+                renderer.draw_line(color, center, center + body.velocity * VELOCITY_LINE_TIME)
+
+    def debug_physics_lines(self) -> list[str]:
+        if self.physics is None:
+            return ["no map loaded yet"]
+        world = self.physics.world
+        static = sum(body.kind is BodyKind.STATIC for body in world.bodies)
+        return [
+            f"tick    {self.physics.tick}  ({self.physics.rate} Hz)",
+            f"server  tick {self.server_tick}  acked input {self.acked_input_seq}",
+            f"bodies  {len(world.bodies)}  ({static} static, {len(world.bodies) - static} moving)",
+            f"contacts {len(world.contacts)}  triggers {len(world.trigger_events)}",
+            f"props   {len(self.prop_manager.props)}",
+            f"camera  ({self.camera.x:7.1f}, {self.camera.y:7.1f})  zoom {self.camera.zoom:.2f}",
+        ]
+
+    def debug_player_lines(self) -> list[str]:
+        player = self.player
+        body = player.body
+        lines = [
+            f"{player.name} (you)  {player.state.name}, facing {player.facing}",
+            f"pos     ({player.position.x:7.1f}, {player.position.y:7.1f})",
+            f"input   ({player.move_dir.x:+.0f}, {player.move_dir.y:+.0f})  speed {player.current_speed:5.1f}",
+            f"morph   {player.morph_type.name}",
+        ]
+        if body is not None:
+            shape = body.collider.shape
+            shape_text = f"circle r={shape.radius:g}" if isinstance(shape, Circle) else f"box {shape.size[0]:g}x{shape.size[1]:g}"
+            lines += [
+                f"vel     ({body.velocity.x:+7.1f}, {body.velocity.y:+7.1f})  |v| {body.velocity.length():5.1f}",
+                f"body    {shape_text}  mass {body.mass:g}  drag {body.linear_drag:g}",
+            ]
+        prop = self.get_nearest_prop()
+        if prop is not None:
+            lines.append(f"nearest {prop.type_id.name} at {prop.distance_to(player.position):.1f}")
+        for name, other in self.players.items():
+            speed = other.body.velocity.length() if other.body is not None else 0.0
+            lines.append(
+                f"{name:<8.8} ({other.position.x:6.1f}, {other.position.y:6.1f}) |v| {speed:5.1f} {other.morph_type.name}"
+            )
+        return lines
+
     def close(self) -> None:
+        self.debug_overlay.remove_world_layer("colliders")
+        self.debug_overlay.remove_section("Physics")
+        self.debug_overlay.remove_section("Players")
         if self.renderer.camera is self.camera:
             self.renderer.detach_camera()
         self.event_manager.unregister_handler(EventType.KEYDOWN, self.handle_keydown)

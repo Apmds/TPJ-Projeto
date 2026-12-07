@@ -6,6 +6,7 @@ import time
 from server_states import SERVER_STATES, SERVER_TRANSITIONS
 from game_state import GameState
 from common.fsm import FSM
+from common.physics.materials import PHYSICS_RATE
 from common.protocol import Connection, Protocol
 
 logging.basicConfig(
@@ -25,6 +26,7 @@ class Server:
         self.connections: dict[tuple[str, int], Connection] = {}
         self.last_activity: dict[Connection, float] = {}
         self.client_timeout = 5.0
+        self.tick_interval = 1 / PHYSICS_RATE  # Simulation and state broadcast rate
 
         self.game = GameState()
         self.fsm = FSM(SERVER_STATES, SERVER_TRANSITIONS)
@@ -42,17 +44,28 @@ class Server:
     def update(self):
         '''Update the current state, firing the transition named by `event` if any.'''
         self.fsm.update(self.event, self)
+        self.event = ""
 
     def run(self):
-        """Loop indefinetely."""
+        """Loop indefinetely, handling messages as they arrive and ticking at a fixed rate."""
+        next_tick = time.monotonic()
         while True:
-            events = self.selector.select(timeout=1.0)
+            timeout = max(0.0, next_tick - time.monotonic())
+            events = self.selector.select(timeout=timeout)
             for key, mask in events:
                 callback = key.data
                 callback(key.fileobj, mask)
 
+            now = time.monotonic()
+            if now < next_tick:
+                continue
+
             self.update()
             self.remove_timed_out_clients()
+
+            next_tick += self.tick_interval
+            if next_tick < now:
+                next_tick = now + self.tick_interval  # fell behind: skip ticks instead of bursting
 
     def read(self, sock: socket.socket, mask):
         '''Called when a socket has sent a message to the server.'''
@@ -94,6 +107,7 @@ class Server:
         self.last_activity.pop(conn, None)
         self.connections.pop(conn.address, None)
         if removed_player is not None:
+            self.fsm.current.player_left(self, removed_player)
             self.game.send_player_list()
 
     def remove_timed_out_clients(self) -> None:

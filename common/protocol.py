@@ -7,8 +7,14 @@ from common.messages import (
     CLIENT_MESSAGE_TYPES,
     DATA_STRUCTS,
     HEADER_STRUCT,
+    MAP_LOAD_PREFIX_STRUCT,
     PLAYER_NAME_STRUCT,
+    PLAYER_READY_STRUCT,
+    PLAYER_ROLE_STRUCT,
+    PLAYER_STATE_STRUCT,
     PROP_DATA_STRUCT,
+    PROP_STATE_STRUCT,
+    WORLD_STATE_PREFIX_STRUCT,
     HeartbeatMessage,
     LeaveGameMessage,
     MapLoadMessage,
@@ -16,13 +22,14 @@ from common.messages import (
     Message,
     MessageType,
     PlayerListUpdateMessage,
+    PlayerInputMessage,
     PlayerRoleAssignMessage,
-    PlayerStateUpdateMessage,
     ReadyStateMessage,
     RegisterMessage,
     RegisterResponse,
     SERVER_MESSAGE_TYPES,
-    MAP_LOAD_HEADER_STRUCT,
+    WorldStateMessage,
+    array_size,
     has_named_header,
 )
 
@@ -50,13 +57,14 @@ class Protocol:
         return PlayerRoleAssignMessage(roles)
 
     @staticmethod
-    def player_state_update(
-        name,
-        x,
-        y,
-        morph_type=0,
-    ) -> PlayerStateUpdateMessage:
-        return PlayerStateUpdateMessage(name, x, y, morph_type)
+    def player_input(input_seq, move_x, move_y, morph_type, sender) -> PlayerInputMessage:
+        return PlayerInputMessage(input_seq, move_x, move_y, morph_type, sender)
+
+    @staticmethod
+    def world_state(tick, last_input_seq, players, props) -> WorldStateMessage:
+        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type) tuples.
+        `props`: (entity_id, x, y, vx, vy) tuples."""
+        return WorldStateMessage(tick, last_input_seq, players, props)
 
     @staticmethod
     def heartbeat(sender=None) -> HeartbeatMessage:
@@ -95,7 +103,11 @@ class Protocol:
         """
         connection.begin_message()
         try:
-            return Protocol._parse_message(connection, from_client)
+            message = Protocol._parse_message(connection, from_client)
+            leftover = connection.unread_size()
+            if leftover:
+                raise ValueError(f"{leftover} unexpected bytes after the {message.message_type.name} message")
+            return message
         except (ValueError, TypeError, StructError) as error:
             logging.warning(f"Dropped invalid message from {connection.address}: {error}")
             return None
@@ -125,25 +137,25 @@ class Protocol:
 
         data_struct = DATA_STRUCTS.get(message_type)
         if message_type is MessageType.PLAYER_LIST_UPDATE:
-            count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
-            (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
-            payload = Protocol._receive_exact(connection, count * 17)
-            return PlayerListUpdateMessage.from_bytes(header + count_data + payload)
+            array = Protocol._receive_array(connection, PLAYER_READY_STRUCT)
+            return PlayerListUpdateMessage.from_bytes(header + array)
 
         if message_type is MessageType.PLAYER_ROLE_ASSIGN:
-            count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
-            (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
-            payload = Protocol._receive_exact(connection, count * 17)
-            return PlayerRoleAssignMessage.from_bytes(header + count_data + payload)
+            array = Protocol._receive_array(connection, PLAYER_ROLE_STRUCT)
+            return PlayerRoleAssignMessage.from_bytes(header + array)
 
         if message_type is MessageType.MAP_LOAD:
-            map_header = Protocol._receive_exact(connection, MAP_LOAD_HEADER_STRUCT.size)
-            _, cols, rows, count = MAP_LOAD_HEADER_STRUCT.unpack(map_header)
-            body = Protocol._receive_exact(
-                connection,
-                cols * rows + count * PROP_DATA_STRUCT.size,
-            )
-            return MapLoadMessage.from_bytes(header + map_header + body)
+            prefix = Protocol._receive_exact(connection, MAP_LOAD_PREFIX_STRUCT.size)
+            _, cols, rows = MAP_LOAD_PREFIX_STRUCT.unpack(prefix)
+            tiles = Protocol._receive_exact(connection, cols * rows)
+            array = Protocol._receive_array(connection, PROP_DATA_STRUCT)
+            return MapLoadMessage.from_bytes(header + prefix + tiles + array)
+
+        if message_type is MessageType.WORLD_STATE:
+            prefix = Protocol._receive_exact(connection, WORLD_STATE_PREFIX_STRUCT.size)
+            players = Protocol._receive_array(connection, PLAYER_STATE_STRUCT)
+            props = Protocol._receive_array(connection, PROP_STATE_STRUCT)
+            return WorldStateMessage.from_bytes(header + prefix + players + props)
 
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
@@ -157,14 +169,21 @@ class Protocol:
         if message_type is MessageType.MAP_LOAD_RESPONSE:
             (request_id,) = data_struct.unpack(payload)
             return MapLoadResponse(request_id, sender)
-        if message_type is MessageType.PLAYER_STATE_UPDATE:
-            x, y, morph_type = data_struct.unpack(payload)
-            return PlayerStateUpdateMessage(sender, x, y, morph_type)
+        if message_type is MessageType.PLAYER_INPUT:
+            input_seq, move_x, move_y, morph_type = data_struct.unpack(payload)
+            return PlayerInputMessage(input_seq, move_x, move_y, morph_type, sender)
         if message_type is MessageType.HEARTBEAT:
             return HeartbeatMessage(sender)
         if message_type is MessageType.LEAVE_GAME:
             return LeaveGameMessage(sender)
         return Message(header + payload, data_struct, sender is not None)
+
+    @staticmethod
+    def _receive_array(connection, element_struct: Struct) -> bytes:
+        """Receive the raw bytes of an array (element count + elements), to decode with `unpack_array`."""
+        count_data = Protocol._receive_exact(connection, ARRAY_LENGTH_STRUCT.size)
+        (count,) = ARRAY_LENGTH_STRUCT.unpack(count_data)
+        return count_data + Protocol._receive_exact(connection, array_size(element_struct, count))
 
     @staticmethod
     def _receive_exact(connection, size: int) -> bytes:
@@ -229,6 +248,10 @@ class Connection:
             return self.sock.recv(size)
 
         raise ValueError("datagram ended before the message was complete")
+
+    def unread_size(self) -> int:
+        """Bytes of the current UDP datagram not read yet (always 0 for TCP)."""
+        return len(self._pending)
 
     def setblocking(self, flag: bool) -> None:
         self.sock.setblocking(flag)

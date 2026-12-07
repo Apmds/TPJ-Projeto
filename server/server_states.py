@@ -2,7 +2,6 @@ import logging
 
 from common.fsm import State, Transition
 from common.messages import MessageType, RegisterResponseCode
-from common.player_data import PlayerData
 from common.prop_types import PROP_TYPES, PropTypeId
 from common.protocol import Connection, Protocol
 
@@ -37,14 +36,18 @@ class ServerState(State):
         elif message.message_type is MessageType.MAP_LOAD_RESPONSE:
             if message.request_id == game.map_request_id:
                 logging.debug(f"Map load acknowledged by {conn.address}")
-        elif message.message_type is MessageType.PLAYER_STATE_UPDATE:
+        elif message.message_type is MessageType.PLAYER_INPUT:
             if message.morph_type != PropTypeId.NONE and message.morph_type not in PROP_TYPES:
                 logging.warning(f"Invalid morph type {message.morph_type} from {conn.address}")
                 return None
-            game.update_player_state(conn, PlayerData.fromPlayerStateUpdateMessage(message))
+            game.apply_player_input(conn, message)
         else:
             logging.debug(f"Unhandled message type {message.message_type.name} in {self.name} state")
         return None
+
+    def player_left(self, server, player) -> None:
+        """Called after a player is removed (left or timed out), before the player list is sent."""
+        pass
 
     @staticmethod
     def verify_sender(server, conn: Connection, message) -> bool:
@@ -75,6 +78,7 @@ class WaitingRoomState(ServerState):
             if name in game.get_player_names():
                 response_code = RegisterResponseCode.DUPLICATE_USERNAME
             else:
+                game.unready_all()
                 game.add_player(conn, name)
                 response_code = RegisterResponseCode.OK
 
@@ -94,6 +98,9 @@ class WaitingRoomState(ServerState):
 
         return super().handle_message(server, conn, message)
 
+    def player_left(self, server, player) -> None:
+        server.game.unready_all()
+
 class PreGameState(ServerState):
     def __init__(self):
         super().__init__("pregame")
@@ -105,8 +112,9 @@ class PreGameState(ServerState):
         server.game.send_map()
 
     def update(self, server):
-        # TODO: pregame timer; return to fire "pregame_timer_ends" when it ends.
-        return super().update(server)
+        # TODO: pregame timer; set server.event = "pregame_timer_ends" when it ends.
+        server.game.simulate()
+        server.game.broadcast_world_state()
 
 class GameplayState(ServerState):
     def __init__(self):
@@ -114,7 +122,12 @@ class GameplayState(ServerState):
 
     def update(self, server):
         # TODO: round timer and win conditions ("round_timer_ends", "seekers_win", "hiders_win").
-        return super().update(server)
+        server.game.simulate()
+        server.game.broadcast_world_state()
+
+    def exit(self, server):
+        # back to the waiting room: no bodies until the next round
+        server.game.clear_bodies()
 
 class EndState(ServerState):
     """This state only exists to be the final state."""

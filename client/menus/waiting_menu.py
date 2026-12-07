@@ -60,7 +60,13 @@ class WaitingMenu(Menu):
         return False
 
     def set_ready(self):
-        self.network.set_ready()
+        """Toggle this player's ready state.
+
+        The current state comes from the server's player list, so a lost UDP
+        message can't leave the client and server out of sync.
+        """
+        name = self.player_name.decode("utf-8", errors="replace")
+        self.network.set_ready(not self.players.get(name, False))
 
     def transfer_network(self):
         network = self.network
