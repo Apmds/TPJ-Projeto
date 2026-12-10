@@ -15,6 +15,7 @@ class EventType:
     MESSAGE_RECEIVED = pygame.event.custom_type()
     CONNECTION_FAILED = pygame.event.custom_type()
     GAME_STARTED = pygame.event.custom_type()
+    PLAYER_DIED = pygame.event.custom_type()  # data: name (str) of the player that died
 
 class EventKeys:
     UP = pygame.K_UP

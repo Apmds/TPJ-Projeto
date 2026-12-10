@@ -4,6 +4,7 @@ import pygame
 
 from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
+from client.event_manager import Event, EventManager, EventType
 from client.props.prop import make_prop_animation_player
 from common.fsm import FSM, State, Transition
 from common.movement import ACCELERATION, BASE_SPEED, MAX_SPEED
@@ -98,6 +99,7 @@ class Player:
         if self.is_dead:
             return
         self.fsm.update(f"die_{self.fsm.current.name}", self)
+        EventManager.get_instance().post(Event(EventType.PLAYER_DIED, {"name": self.name}))
 
     @property
     def data(self) -> PlayerData:
@@ -127,6 +129,8 @@ class Player:
     @hp.setter
     def hp(self, hp: int) -> None:
         self._data.hp = hp
+        if hp <= 0:
+            self.kill()
 
     @property
     def name(self) -> str:
