@@ -1,9 +1,10 @@
 import random
 import logging
 import pygame
+import time
 
 from common.protocol import Connection, Protocol
-from common.messages import Message, PlayerInputMessage, PlayerRole
+from common.messages import GamePhase, Message, PlayerInputMessage, PlayerRole
 from common.movement import BASE_SPEED, apply_player_drive
 from common.physics.body import RigidBody
 from common.physics.entities import make_player_body, make_prop_body, set_player_morph
@@ -21,6 +22,7 @@ MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units
 PLACE_TRIES = 200     # attempts to find a free spot for each prop
 SPAWN_TRIES = 100     # attempts to find a free spot for each player
+TIMER_SEND_INTERVAL = 1.0   # seconds between timer messages to the clients
 
 
 class GameState:
@@ -40,6 +42,13 @@ class GameState:
         self.physics.post_step.append(self._sync_bodies)
         self.player_bodies: dict[Connection, RigidBody] = {}
         self.prop_bodies: list[RigidBody] = []  # index = prop entity id
+
+        # the phase of the game and when its timer runs out, on the monotonic clock
+        self.phase = GamePhase.WAITING_ROOM
+        self.phase_end = 0.0
+        self.last_timer_send = 0.0
+        # the role of every player, set at the start of the round
+        self.roles: dict[Connection, PlayerRole] = {}
 
         # the map is loaded once when the server starts
         self.load_map(MapData.from_image(MAP_PATH))
@@ -63,6 +72,7 @@ class GameState:
         body = self.player_bodies.pop(conn, None)
         if body is not None:
             self.physics.world.remove_body(body)
+        self.roles.pop(conn, None)
         return self.players.pop(conn, None)
 
     def unready_all(self) -> None:
@@ -90,7 +100,11 @@ class GameState:
         if message.input_seq <= player.input_seq:
             return
         player.input_seq = message.input_seq
-        player.move_x, player.move_y = message.move_dir
+        if self.is_frozen(sender):
+            # the seeker waits while the hiders hide, so its movement is ignored
+            player.move_x, player.move_y = 0, 0
+        else:
+            player.move_x, player.move_y = message.move_dir
         if message.morph_type != player.morph_type:
             player.morph_type = message.morph_type
             body = self.player_bodies.get(sender)
@@ -139,10 +153,10 @@ class GameState:
         """Pick a random seeker, make everyone else a hider, and send roles to all players."""
         conns = list(self.players)
         seeker = random.choice(conns)
-        roles = [
-            (self.players[conn].name, PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER)
-            for conn in conns
-        ]
+        self.roles = {
+            conn: PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER for conn in conns
+        }
+        roles = [(self.players[conn].name, role) for conn, role in self.roles.items()]
         self.broadcast(Protocol.player_role_assign(roles))
 
     def send_map(self) -> None:
@@ -241,3 +255,28 @@ class GameState:
             self.physics.world.remove_body(body)
         self.player_bodies.clear()
         self.prop_bodies = []
+
+    def is_frozen(self, conn: Connection) -> bool:
+        # during the pregame the seeker waits while the hiders hide
+        return self.phase is GamePhase.PREGAME and self.roles.get(conn) is PlayerRole.SEEKER
+
+    def start_phase(self, phase: GamePhase, seconds: float) -> None:
+        """Start the timer of a phase and tell the clients right away."""
+        self.phase = phase
+        self.phase_end = time.monotonic() + seconds
+        self.send_timer()
+
+    def seconds_left(self) -> float:
+        return max(0.0, self.phase_end - time.monotonic())
+
+    def timer_expired(self) -> bool:
+        return time.monotonic() >= self.phase_end
+
+    def send_timer(self) -> None:
+        self.last_timer_send = time.monotonic()
+        self.broadcast(Protocol.timer_update(self.phase, self.seconds_left()))
+
+    def update_timer(self) -> None:
+        # send the time left once per second, a lost message is fixed by the next one
+        if time.monotonic() - self.last_timer_send >= TIMER_SEND_INTERVAL:
+            self.send_timer()

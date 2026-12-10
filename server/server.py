@@ -43,8 +43,9 @@ class Server:
 
     def update(self):
         '''Update the current state, firing the transition named by `event` if any.'''
-        self.fsm.update(self.event, self)
-        self.event = ""
+        # take the event first, so an event set by the state itself (a timer) is kept for the next tick
+        event, self.event = self.event, ""
+        self.fsm.update(event, self)
 
     def run(self):
         """Loop indefinetely, handling messages as they arrive and ticking at a fixed rate."""
