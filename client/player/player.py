@@ -72,6 +72,7 @@ class Player:
         self._last_pos = self.position
         self.animation_player = _make_animation_player()
         self.morph_animation_player: AnimationPlayer | None = None  # prop sprite while morphed
+        self.gun = None
 
         self.idle_state = IdleState()
         self.running_state = RunningState()
@@ -206,6 +207,8 @@ class Player:
             return
 
         self.animation_player.draw(self.position)
+        if self.gun is not None:
+            self.gun.draw()
 
     @property
     def ready(self) -> bool:

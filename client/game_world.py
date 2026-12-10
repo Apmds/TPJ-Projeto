@@ -14,6 +14,8 @@ from client.player.controller import PlayerController
 from client.player.player import Player
 from client.props.prop import Prop
 from client.props.prop_manager import PropManager
+from client.weapons.bullet import Bullet
+from client.weapons.gun import Gun
 from client.game_map import GameMap
 from common.map_data import MapData
 from common.movement import apply_player_drive
@@ -38,7 +40,8 @@ TRIGGER_COLOR = (80, 200, 255)
 VELOCITY_LINE_TIME = 0.15
 
 class GameWorld:
-    def __init__(self, player_name: str = "Player"):
+    def __init__(self, player_name: str = "Player", armed: bool = False):
+        """`armed`: the local player carries a gun (seekers)."""
         self.map = None     # built when the server sends the map
         # Local copy of the server's physics, built with the map. It predicts
         # every player and prop between server updates.
@@ -53,11 +56,16 @@ class GameWorld:
             player_name,
         )
         self.players: dict[str, Player] = {}
+        if armed:
+            self.player.gun = Gun(self.player)
+        self.bullets: list[Bullet] = []
         self.controller = PlayerController(self.player)
         self.prop_manager = PropManager(interaction_range=70)
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.KEYDOWN, self.handle_keydown)
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
+        self.event_manager.register_handler(EventType.MOUSEBUTTONDOWN, self.handle_mouse_down)
+        self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot)
         self.props = self.prop_manager.props
 
         self.renderer = Renderer.get_instance()
@@ -83,6 +91,27 @@ class GameWorld:
 
         return False
 
+    def handle_mouse_down(self, event: Event) -> bool:
+        if event.get("button") != 1 or self.player.gun is None:
+            return False
+        if EventManager.get_instance().keyboard_captured:
+            return False
+        return self.player.gun.shoot()
+
+    def handle_gun_shot(self, event: Event) -> bool:
+        """Spawn the bullet of a GUN_SHOT event."""
+        if self.physics is not None:
+            name = event.get("shooter")
+            shooter = self.player if name == self.player.name else self.players.get(name)
+            self.spawn_bullet(shooter, event.get("position"), event.get("direction"))
+        return True
+
+    def spawn_bullet(self, shooter: Player | None, position, direction) -> Bullet:
+        bullet = Bullet(shooter, position, direction)
+        self.physics.world.add_body(bullet.body)
+        self.bullets.append(bullet)
+        return bullet
+
     def toggle_morph(self) -> None:
         if self.player.morphed:
             self.player.toggle_morph()
@@ -101,6 +130,9 @@ class GameWorld:
             player.update(dt)
         self.prop_manager.update(dt)
         self.update_camera(dt)
+        if self.player.gun is not None:
+            mouse = self.renderer.screen_to_world(pygame.mouse.get_pos())
+            self.player.gun.aim_at(mouse)
 
     def update_camera(self, dt: float) -> None:
         smoothing = 1 - math.exp(-self.camera_follow_speed * dt)
@@ -164,6 +196,8 @@ class GameWorld:
         self.physics = PhysicsServer(PhysicsWorld())
         self.physics.pre_step.append(self._drive_players)
         self.physics.post_step.append(self._sync_bodies)
+        self.physics.post_step.append(self._update_bullets)
+        self.bullets = []
         world = self.physics.world
         for body in build_map_colliders(map_data):
             world.add_body(body)
@@ -192,6 +226,24 @@ class GameWorld:
             player.data.x, player.data.y = player.body.position
         for prop, body in self.prop_bodies:
             prop.pos = body.position
+
+    def _update_bullets(self, dt: float) -> None:
+        """After a physics step: kill bullets that touched something (other than
+        their shooter) or ran out of lifetime, and take them out of the world."""
+        for body, other in self.physics.world.trigger_events_for(Layer.BULLET):
+            bullet: Bullet = body.collider.owner
+            if not bullet.ignores(other):
+                bullet.alive = False
+        for bullet in self.bullets:
+            bullet.step(dt)
+
+        alive = []
+        for bullet in self.bullets:
+            if bullet.alive:
+                alive.append(bullet)
+            else:
+                self.physics.world.remove_body(bullet.body)
+        self.bullets = alive
 
     def apply_world_state(self, message: Message) -> None:
         """Snap every player and prop to the server's state, then keep
@@ -238,6 +290,8 @@ class GameWorld:
         if self.map is not None:
             self.map.draw()
         self.prop_manager.draw()
+        for bullet in self.bullets:
+            bullet.draw()
 
         for name, player in self.players.items():
             if name != local_player_name:
@@ -319,3 +373,5 @@ class GameWorld:
             self.renderer.detach_camera()
         self.event_manager.unregister_handler(EventType.KEYDOWN, self.handle_keydown)
         self.event_manager.unregister_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
+        self.event_manager.unregister_handler(EventType.MOUSEBUTTONDOWN, self.handle_mouse_down)
+        self.event_manager.unregister_handler(EventType.GUN_SHOT, self.handle_gun_shot)

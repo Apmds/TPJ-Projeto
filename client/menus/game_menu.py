@@ -15,8 +15,11 @@ class GameMenu(Menu):
         self.title_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.event_manager = EventManager.get_instance()
-        self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"))
         self.role = role
+        self.world = GameWorld(
+            self.player_name.decode("utf-8", errors="replace"),
+            armed=(role == PlayerRole.SEEKER),
+        )
         self.network = network if network is not None else NetworkClient(self.player_name)
 
         self.buttons = [

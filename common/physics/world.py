@@ -4,6 +4,7 @@ from collections.abc import Callable
 from common.physics import materials
 from common.physics.body import BodyKind, RigidBody
 from common.physics.broadphase import SpatialHash
+from common.physics.collider import Layer
 from common.physics.collision import Contact, collide
 
 BROADPHASE_CELL_SIZE = 64
@@ -55,6 +56,16 @@ class PhysicsWorld:
             and probe.collider.can_collide(body.collider)
             and collide(probe, body) is not None
         ]
+
+    def trigger_events_for(self, layer: Layer) -> list[tuple[RigidBody, RigidBody]]:
+        """(body on `layer`, other body) for every trigger overlap of the last step
+        that involves a body on `layer` (e.g. every bullet and what it touched)."""
+        pairs = []
+        for contact in self.trigger_events:
+            for body, other in ((contact.a, contact.b), (contact.b, contact.a)):
+                if body.collider.layer & layer:
+                    pairs.append((body, other))
+        return pairs
 
     def _rebuild_static(self) -> None:
         self._static.clear()

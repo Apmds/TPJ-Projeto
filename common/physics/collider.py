@@ -12,6 +12,7 @@ class Layer(IntFlag):
     PLAYER = 2
     PROP = 4
     TRIGGER = 8
+    BULLET = 16
 
 
 class Collider:
