@@ -41,8 +41,6 @@ class ServerState(State):
                 logging.warning(f"Invalid morph type {message.morph_type} from {conn.address}")
                 return None
             game.apply_player_input(conn, message)
-        elif message.message_type is MessageType.SPAWN_BULLET:
-            game.spawn_bullet(conn, message)
         else:
             logging.debug(f"Unhandled message type {message.message_type.name} in {self.name} state")
         return None
@@ -121,6 +119,14 @@ class PreGameState(ServerState):
 class GameplayState(ServerState):
     def __init__(self):
         super().__init__("gameplay")
+
+    def handle_message(self, server, conn: Connection, message) -> str | None:
+        # shooting only works during gameplay (not in the waiting room or pregame)
+        if message.message_type is MessageType.SPAWN_BULLET:
+            if self.verify_sender(server, conn, message):
+                server.game.spawn_bullet(conn, message)
+            return None
+        return super().handle_message(server, conn, message)
 
     def update(self, server):
         # TODO: round timer and win conditions ("round_timer_ends", "seekers_win", "hiders_win").

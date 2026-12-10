@@ -26,6 +26,8 @@ MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units
 PLACE_TRIES = 200     # attempts to find a free spot for each prop
 SPAWN_TRIES = 100     # attempts to find a free spot for each player
+BULLET_DAMAGE = 1     # hp a bullet takes from the player it hits
+MISS_PENALTY = 1      # hp the shooter loses when their bullet hits a wall or a prop
 
 
 class ServerBullet(NamedTuple):
@@ -101,11 +103,17 @@ class GameState:
 
     def apply_player_input(self, sender: Connection, message: PlayerInputMessage) -> None:
         """Take a client's input (move direction, morph, aim). Inputs older than the
-        last one applied (reordered datagrams) are ignored."""
+        last one applied (reordered datagrams) are ignored.
+
+        A dead player's input is only acknowledged (input_seq), not applied: they
+        can't move, morph or aim.
+        """
         player = self.players[sender]
         if message.input_seq <= player.input_seq:
             return
         player.input_seq = message.input_seq
+        if player.hp <= 0:
+            return
         player.move_x, player.move_y = message.move_dir
         if math.isfinite(message.aim_angle):  # a float32 from the wire can be NaN/inf
             player.aim_angle = message.aim_angle
@@ -147,19 +155,42 @@ class GameState:
             self.physics.world.remove_body(bullet.body)
 
     def _update_bullets(self, dt: float) -> None:
-        """After a physics step: a bullet that touched something other than its
-        shooter, or ran out of lifetime, is removed."""
+        """After a physics step: a bullet that touched something, or ran out of
+        lifetime, is removed. A player it hits loses BULLET_DAMAGE hp; if it hits
+        a wall or a prop instead, its shooter loses MISS_PENALTY hp.
+
+        A bullet never hits its shooter, and dead players don't stop bullets.
+        A bullet touching several things in one step only hits the first.
+        """
         for body, other in self.physics.world.trigger_events_for(Layer.BULLET):
             bullet = self.bullets.get(body.collider.owner.bullet_id)
             if bullet is None or not bullet.data.alive:
                 continue
             if other is self.player_bodies.get(bullet.shooter):
-                continue  # a bullet never hits its shooter
+                continue
+            target = other.collider.owner if other.collider.layer & Layer.PLAYER else None
+            if target is not None and target.hp <= 0:
+                continue
             bullet.data.alive = False
+            if target is not None:
+                self.damage_player(target, BULLET_DAMAGE)
+            elif other.collider.layer & (Layer.MAP | Layer.PROP):
+                shooter = self.players.get(bullet.shooter)  # None if they left
+                if shooter is not None:
+                    self.damage_player(shooter, MISS_PENALTY)
         for bullet in self.bullets.values():
             bullet.data.step(dt)
         for bullet_id in [bullet_id for bullet_id, bullet in self.bullets.items() if not bullet.data.alive]:
             self.remove_bullet(bullet_id)
+
+    def damage_player(self, player: PlayerData, amount: int) -> None:
+        """Take `amount` hp from `player` (never below 0). Clients see it in the
+        next world state; a client's player dies when its hp reaches 0."""
+        player.hp = max(0, player.hp - amount)
+        logging.debug(f"{player.name} hit, hp {player.hp}")
+        if player.hp == 0:
+            # dead: drop the last input so the drive brakes the body to a stop
+            player.move_x = player.move_y = 0
 
     def simulate(self) -> None:
         """Advance the physics by one fixed step."""

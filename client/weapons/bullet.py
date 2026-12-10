@@ -34,8 +34,12 @@ class Bullet:
         return self.body.position
 
     def ignores(self, body: RigidBody) -> bool:
-        """A bullet never hits the player who shot it."""
-        return self.shooter is not None and body is self.shooter.body
+        """A bullet never hits the player who shot it, and passes through dead
+        players (same rules as the server)."""
+        owner = body.collider.owner
+        if isinstance(owner, Player):
+            return owner is self.shooter or owner.is_dead
+        return False
 
     def draw(self) -> None:
         Renderer.get_instance().draw_circle(BULLET_COLOR, self.position, materials.BULLET_RADIUS)
