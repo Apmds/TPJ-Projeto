@@ -52,7 +52,8 @@ class NetworkClient:
             Protocol.send_message(
                 self.connection,
                 Protocol.player_input(
-                    self.input_seq, data.move_x, data.move_y, data.morph_type, self.player_name
+                    self.input_seq, data.move_x, data.move_y, data.morph_type, data.aim_angle,
+                    self.player_name,
                 ),
             )
 

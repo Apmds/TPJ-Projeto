@@ -29,12 +29,27 @@ def _load_gun_image() -> pygame.Surface:
 class Gun:
     """A gun held by a player. It orbits the player at ORBIT_RADIUS, pointing
     along `direction` (set with `aim_at`). Shooting posts a GUN_SHOT event; the
-    GameWorld spawns the bullet."""
+    GameWorld spawns the bullet.
+
+    The direction is stored in the owner's PlayerData as `aim_angle`, so it is
+    sent to the server with the local player's input and set on remote players
+    from the world state.
+    """
 
     def __init__(self, owner: Player) -> None:
         self.owner: Player = owner
-        self.direction = Vector2(1, 0)  # unit vector the gun points along
         self.image = _load_gun_image()
+
+    @property
+    def direction(self) -> Vector2:
+        """Unit vector the gun points along."""
+        angle = self.owner.data.aim_angle
+        return Vector2(math.cos(angle), math.sin(angle))
+
+    @direction.setter
+    def direction(self, direction) -> None:
+        direction = Vector2(direction)
+        self.owner.data.aim_angle = math.atan2(direction.y, direction.x)
 
     @property
     def usable(self) -> bool:

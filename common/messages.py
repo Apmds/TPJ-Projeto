@@ -24,12 +24,12 @@ PLAYER_NAME_STRUCT = Struct("<16s")
 PLAYER_READY_STRUCT = Struct("<16s?") # Player list element: name, ready
 PLAYER_ROLE_STRUCT = Struct("<16sB") # Role assign element: name, role
 MAP_LOAD_PREFIX_STRUCT = Struct("<HHH") # Map load fields before the tiles: request id, columns, rows
-PLAYER_INPUT_STRUCT = Struct("<IbbH") # Input sequence number, move direction, morph prop type (0 = not morphed)
+PLAYER_INPUT_STRUCT = Struct("<IbbHf") # Input sequence number, move direction, morph prop type (0 = not morphed), aim angle
 # Map load prop element: x, y (center), prop type. A prop's entity id is its index in the array.
 PROP_DATA_STRUCT = Struct("<ddH")
 WORLD_STATE_PREFIX_STRUCT = Struct("<II") # Physics tick, last input sequence number the server applied for the receiver
-# World state player element: name, x, y, vx, vy, speed, move direction, morph prop type, hp
-PLAYER_STATE_STRUCT = Struct("<16sddddfbbHB")
+# World state player element: name, x, y, vx, vy, speed, move direction, morph prop type, hp, aim angle
+PLAYER_STATE_STRUCT = Struct("<16sddddfbbHBf")
 PROP_STATE_STRUCT = Struct("<Hdddd") # World state prop element: entity id, x, y, vx, vy
 
 DATA_STRUCTS = {
@@ -277,16 +277,17 @@ class PlayerInputMessage(Message):
     arrive out of order and tell the client which input it applied last.
     """
 
-    def __init__(self, input_seq, move_x, move_y, morph_type, sender):
+    def __init__(self, input_seq, move_x, move_y, morph_type, aim_angle, sender):
         data_struct = DATA_STRUCTS[MessageType.PLAYER_INPUT]
         data = pack_header(MessageType.PLAYER_INPUT, sender) + data_struct.pack(
-            input_seq, move_x, move_y, morph_type
+            input_seq, move_x, move_y, morph_type, aim_angle
         )
         super().__init__(data, data_struct, has_sender=True)
 
         self.input_seq = input_seq
         self.move_dir = (move_x, move_y)
         self.morph_type = morph_type
+        self.aim_angle = aim_angle  # radians, see PlayerData.aim_angle
 
 
 class PlayerState(NamedTuple):
@@ -302,6 +303,7 @@ class PlayerState(NamedTuple):
     move_y: int
     morph_type: int
     hp: int
+    aim_angle: float
 
 
 class PropState(NamedTuple):

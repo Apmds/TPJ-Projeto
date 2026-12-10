@@ -10,16 +10,15 @@ import pygame
 from common.messages import PlayerRole
 
 class GameMenu(Menu):
-    def __init__(self, player_name="Player", role=None, network=None):
+    def __init__(self, player_name="Player", role=None, network=None, roles=None):
+        """`roles`: every player's PlayerRole by name, from the role assign message."""
         self.renderer = Renderer.get_instance()
         self.title_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.event_manager = EventManager.get_instance()
         self.role = role
-        self.world = GameWorld(
-            self.player_name.decode("utf-8", errors="replace"),
-            armed=(role == PlayerRole.SEEKER),
-        )
+        seekers = {name for name, player_role in (roles or {}).items() if player_role == PlayerRole.SEEKER}
+        self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), seekers)
         self.network = network if network is not None else NetworkClient(self.player_name)
 
         self.buttons = [

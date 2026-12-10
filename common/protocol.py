@@ -57,12 +57,12 @@ class Protocol:
         return PlayerRoleAssignMessage(roles)
 
     @staticmethod
-    def player_input(input_seq, move_x, move_y, morph_type, sender) -> PlayerInputMessage:
-        return PlayerInputMessage(input_seq, move_x, move_y, morph_type, sender)
+    def player_input(input_seq, move_x, move_y, morph_type, aim_angle, sender) -> PlayerInputMessage:
+        return PlayerInputMessage(input_seq, move_x, move_y, morph_type, aim_angle, sender)
 
     @staticmethod
     def world_state(tick, last_input_seq, players, props) -> WorldStateMessage:
-        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type, hp) tuples.
+        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type, hp, aim_angle) tuples.
         `props`: (entity_id, x, y, vx, vy) tuples."""
         return WorldStateMessage(tick, last_input_seq, players, props)
 
@@ -170,8 +170,8 @@ class Protocol:
             (request_id,) = data_struct.unpack(payload)
             return MapLoadResponse(request_id, sender)
         if message_type is MessageType.PLAYER_INPUT:
-            input_seq, move_x, move_y, morph_type = data_struct.unpack(payload)
-            return PlayerInputMessage(input_seq, move_x, move_y, morph_type, sender)
+            input_seq, move_x, move_y, morph_type, aim_angle = data_struct.unpack(payload)
+            return PlayerInputMessage(input_seq, move_x, move_y, morph_type, aim_angle, sender)
         if message_type is MessageType.HEARTBEAT:
             return HeartbeatMessage(sender)
         if message_type is MessageType.LEAVE_GAME:

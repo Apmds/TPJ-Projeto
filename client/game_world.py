@@ -40,8 +40,9 @@ TRIGGER_COLOR = (80, 200, 255)
 VELOCITY_LINE_TIME = 0.15
 
 class GameWorld:
-    def __init__(self, player_name: str = "Player", armed: bool = False):
-        """`armed`: the local player carries a gun (seekers)."""
+    def __init__(self, player_name: str = "Player", seekers=()):
+        """`seekers`: names of the players that carry a gun (local or remote)."""
+        self.seekers = set(seekers)
         self.map = None     # built when the server sends the map
         # Local copy of the server's physics, built with the map. It predicts
         # every player and prop between server updates.
@@ -56,7 +57,7 @@ class GameWorld:
             player_name,
         )
         self.players: dict[str, Player] = {}
-        if armed:
+        if player_name in self.seekers:
             self.player.gun = Gun(self.player)
         self.bullets: list[Bullet] = []
         self.controller = PlayerController(self.player)
@@ -176,6 +177,8 @@ class GameWorld:
         player = self.players.get(name)
         if player is None:
             player = self.players[name] = Player(name=name)
+            if name in self.seekers:
+                player.gun = Gun(player)
             if self.physics is not None:
                 self._add_player_body(player)
         return player
@@ -266,8 +269,8 @@ class GameWorld:
     def apply_player_state(player: Player, state: PlayerState, local: bool) -> None:
         """Correct a player (and its body) with the server's authoritative state.
 
-        The local player keeps its own input (move direction) and morph, since the
-        client owns those and the server's copy may be one update behind.
+        The local player keeps its own input (move direction, aim) and morph, since
+        the client owns those and the server's copy may be one update behind.
         """
         player.position = pygame.Vector2(state.x, state.y)
         if player.body is not None:
@@ -277,6 +280,7 @@ class GameWorld:
         if not local:
             player.move_dir = (state.move_x, state.move_y)
             player.morph_type = state.morph_type
+            player.data.aim_angle = state.aim_angle
 
     def apply_prop_state(self, state: PropState) -> None:
         if not 0 <= state.entity_id < len(self.prop_bodies):

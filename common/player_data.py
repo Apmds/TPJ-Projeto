@@ -13,6 +13,7 @@ class PlayerData:
         move_x=0,
         move_y=0,
         hp=3,
+        aim_angle=0.0,
     ):
         self.name = name
         self.x = x
@@ -24,6 +25,7 @@ class PlayerData:
         self.move_y = move_y
         self.input_seq = 0  # sequence number of the last input applied (server side)
         self.hp = hp  # Hit points left
+        self.aim_angle = aim_angle  # Gun direction in radians: atan2(dy, dx) in world coords (y down)
 
     @property
     def morphed(self) -> bool:

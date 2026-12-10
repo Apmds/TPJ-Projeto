@@ -1,3 +1,4 @@
+import math
 import random
 import logging
 import pygame
@@ -84,13 +85,15 @@ class GameState:
         self.broadcast(Protocol.player_list_update(player_list))
 
     def apply_player_input(self, sender: Connection, message: PlayerInputMessage) -> None:
-        """Take a client's input (move direction, morph). Inputs older than the
+        """Take a client's input (move direction, morph, aim). Inputs older than the
         last one applied (reordered datagrams) are ignored."""
         player = self.players[sender]
         if message.input_seq <= player.input_seq:
             return
         player.input_seq = message.input_seq
         player.move_x, player.move_y = message.move_dir
+        if math.isfinite(message.aim_angle):  # a float32 from the wire can be NaN/inf
+            player.aim_angle = message.aim_angle
         if message.morph_type != player.morph_type:
             player.morph_type = message.morph_type
             body = self.player_bodies.get(sender)
@@ -119,7 +122,7 @@ class GameState:
             vx, vy = body.velocity if body is not None else (0.0, 0.0)
             players.append((
                 player.name, player.x, player.y, vx, vy, player.speed,
-                player.move_x, player.move_y, player.morph_type, player.hp,
+                player.move_x, player.move_y, player.morph_type, player.hp, player.aim_angle,
             ))
         props = [
             (prop.entity_id, prop.x, prop.y, body.velocity.x, body.velocity.y)
