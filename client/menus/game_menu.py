@@ -1,3 +1,5 @@
+import math
+
 from client.event_manager import Event, EventManager, EventType
 from client.game_world import GameWorld
 from client.network_client import NetworkClient
@@ -20,6 +22,8 @@ class GameMenu(Menu):
         seekers = {name for name, player_role in (roles or {}).items() if player_role == PlayerRole.SEEKER}
         self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), seekers)
         self.network = network if network is not None else NetworkClient(self.player_name)
+        # runs before the GameWorld's handler, which spawns the local bullet
+        self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot, priority=10)
 
         self.buttons = [
             Button(pygame.color.Color(0, 255, 0), "Back", pygame.Vector2(20, 20), pygame.Vector2(50, 30))
@@ -49,6 +53,13 @@ class GameMenu(Menu):
         except ConnectionError:
             self.connection_failed()
 
+    def handle_gun_shot(self, event: Event) -> bool:
+        """Tell the server about our shot. Not consumed: the world still spawns
+        the local bullet."""
+        direction = event.get("direction")
+        self.network.send_shot(event.get("shot_seq"), math.atan2(direction.y, direction.x))
+        return False
+
     def disconnect(self) -> None:
         self.network.disconnect()
 
@@ -60,5 +71,6 @@ class GameMenu(Menu):
         self.event_manager.post(Event(EventType.CONNECTION_FAILED))
 
     def close(self) -> None:
+        self.event_manager.unregister_handler(EventType.GUN_SHOT, self.handle_gun_shot)
         self.world.close()
         self.leave()

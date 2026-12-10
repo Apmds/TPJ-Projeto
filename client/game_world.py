@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pygame
 
-from common.messages import Message, MessageType, PlayerState, PropState
+from common.bullet_data import BulletData
+from common.messages import BulletState, Message, MessageType, PlayerState, PropState
 from common.prop_data import PropData
 from client.camera import Camera
 from client.debug_overlay import DebugOverlay
@@ -39,6 +40,10 @@ COLLIDER_COLORS = {
 TRIGGER_COLOR = (80, 200, 255)
 VELOCITY_LINE_TIME = 0.15
 
+# How long our own bullet waits for the server's copy of it (matched by shot
+# number) before it is dropped, e.g. when the SPAWN_BULLET message was lost.
+PREDICTED_BULLET_TIMEOUT = 0.5
+
 class GameWorld:
     def __init__(self, player_name: str = "Player", seekers=()):
         """`seekers`: names of the players that carry a gun (local or remote)."""
@@ -59,7 +64,12 @@ class GameWorld:
         self.players: dict[str, Player] = {}
         if player_name in self.seekers:
             self.player.gun = Gun(self.player)
-        self.bullets: list[Bullet] = []
+        # Bullets the server sent, by bullet id. They stay here after dying
+        # locally (hit something) until the server drops them, so a world state
+        # that still has them doesn't bring them back.
+        self.bullets: dict[int, Bullet] = {}
+        # Our own shots not seen in a world state yet, by shot number.
+        self.predicted_bullets: dict[int, Bullet] = {}
         self.controller = PlayerController(self.player)
         self.prop_manager = PropManager(interaction_range=70)
         self.event_manager = EventManager.get_instance()
@@ -100,18 +110,30 @@ class GameWorld:
         return self.player.gun.shoot()
 
     def handle_gun_shot(self, event: Event) -> bool:
-        """Spawn the bullet of a GUN_SHOT event."""
-        if self.physics is not None:
-            name = event.get("shooter")
-            shooter = self.player if name == self.player.name else self.players.get(name)
-            self.spawn_bullet(shooter, event.get("position"), event.get("direction"))
+        """Spawn our bullet right away; the server's copy replaces it when it
+        arrives in a world state (see apply_bullet_states)."""
+        if self.physics is not None and event.get("shooter") == self.player.name:
+            shot_seq = event.get("shot_seq")
+            self.predicted_bullets[shot_seq] = self.spawn_bullet(
+                self.player.name, shot_seq, event.get("position"), event.get("direction")
+            )
         return True
 
-    def spawn_bullet(self, shooter: Player | None, position, direction) -> Bullet:
-        bullet = Bullet(shooter, position, direction)
+    def spawn_bullet(self, shooter_name: str | None, shot_seq: int, position, direction) -> Bullet:
+        shooter = self.player if shooter_name == self.player.name else self.players.get(shooter_name)
+        bullet = Bullet(shooter, BulletData(shooter_name, shot_seq), position, direction)
         self.physics.world.add_body(bullet.body)
-        self.bullets.append(bullet)
         return bullet
+
+    def all_bullets(self) -> list[Bullet]:
+        return [*self.bullets.values(), *self.predicted_bullets.values()]
+
+    def kill_bullet(self, bullet: Bullet) -> None:
+        """Stop drawing and simulating a bullet (it stays tracked, see self.bullets)."""
+        if bullet.alive:
+            bullet.data.alive = False
+        if bullet.body in self.physics.world.bodies:
+            self.physics.world.remove_body(bullet.body)
 
     def toggle_morph(self) -> None:
         if self.player.morphed:
@@ -200,7 +222,8 @@ class GameWorld:
         self.physics.pre_step.append(self._drive_players)
         self.physics.post_step.append(self._sync_bodies)
         self.physics.post_step.append(self._update_bullets)
-        self.bullets = []
+        self.bullets = {}
+        self.predicted_bullets = {}
         world = self.physics.world
         for body in build_map_colliders(map_data):
             world.add_body(body)
@@ -232,21 +255,26 @@ class GameWorld:
 
     def _update_bullets(self, dt: float) -> None:
         """After a physics step: kill bullets that touched something (other than
-        their shooter) or ran out of lifetime, and take them out of the world."""
+        their shooter) or ran out of lifetime.
+
+        Our own unconfirmed bullets are dropped after PREDICTED_BULLET_TIMEOUT
+        when online. Offline (sandbox, no world state ever) they live their
+        whole lifetime; dead ones are dropped after the timeout too.
+        """
         for body, other in self.physics.world.trigger_events_for(Layer.BULLET):
             bullet: Bullet = body.collider.owner
             if not bullet.ignores(other):
-                bullet.alive = False
-        for bullet in self.bullets:
-            bullet.step(dt)
+                self.kill_bullet(bullet)
+        for bullet in self.all_bullets():
+            bullet.data.step(dt)
+            if not bullet.alive:
+                self.kill_bullet(bullet)
 
-        alive = []
-        for bullet in self.bullets:
-            if bullet.alive:
-                alive.append(bullet)
-            else:
-                self.physics.world.remove_body(bullet.body)
-        self.bullets = alive
+        online = self.server_tick is not None
+        for shot_seq, bullet in list(self.predicted_bullets.items()):
+            if bullet.data.age > PREDICTED_BULLET_TIMEOUT and (online or not bullet.alive):
+                self.kill_bullet(bullet)
+                del self.predicted_bullets[shot_seq]
 
     def apply_world_state(self, message: Message) -> None:
         """Snap every player and prop to the server's state, then keep
@@ -264,6 +292,32 @@ class GameWorld:
                 self.apply_player_state(self.get_player(state.name), state, local=False)
         for state in message.props:
             self.apply_prop_state(state)
+        self.apply_bullet_states(message.players, message.bullets)
+
+    def apply_bullet_states(self, players: list[PlayerState], states: list[BulletState]) -> None:
+        """Match the server's bullets: snap known ones, adopt our own local bullet
+        for a shot the server confirmed, create the others, and drop the ones
+        the server no longer has."""
+        if self.physics is None:
+            return
+        seen = set()
+        for state in states:
+            seen.add(state.bullet_id)
+            bullet = self.bullets.get(state.bullet_id)
+            if bullet is None:
+                shooter = players[state.shooter].name if state.shooter < len(players) else None
+                if shooter == self.player.name:
+                    bullet = self.predicted_bullets.pop(state.shot_seq, None)
+                if bullet is None:
+                    bullet = self.spawn_bullet(shooter, state.shot_seq, (state.x, state.y), (state.vx, state.vy))
+                bullet.data.bullet_id = state.bullet_id
+                self.bullets[state.bullet_id] = bullet
+            if bullet.alive:
+                bullet.body.position = (state.x, state.y)
+                bullet.body.velocity = (state.vx, state.vy)
+
+        for bullet_id in [bullet_id for bullet_id in self.bullets if bullet_id not in seen]:
+            self.kill_bullet(self.bullets.pop(bullet_id))
 
     @staticmethod
     def apply_player_state(player: Player, state: PlayerState, local: bool) -> None:
@@ -294,8 +348,9 @@ class GameWorld:
         if self.map is not None:
             self.map.draw()
         self.prop_manager.draw()
-        for bullet in self.bullets:
-            bullet.draw()
+        for bullet in self.all_bullets():
+            if bullet.alive:
+                bullet.draw()
 
         for name, player in self.players.items():
             if name != local_player_name:

@@ -1,15 +1,19 @@
 import math
 import random
 import logging
+from typing import NamedTuple
+
 import pygame
 
 from common.protocol import Connection, Protocol
-from common.messages import Message, PlayerInputMessage, PlayerRole
+from common.bullet_data import BulletData
+from common.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage
 from common.movement import BASE_SPEED, apply_player_drive
 from common.physics.body import RigidBody
-from common.physics.entities import make_player_body, make_prop_body, set_player_morph
+from common.physics.collider import Layer
+from common.physics.entities import make_bullet_body, make_player_body, make_prop_body, set_player_morph
 from common.physics.map_colliders import build_map_colliders
-from common.physics.materials import PLAYER_RADIUS
+from common.physics.materials import MUZZLE_DISTANCE, PLAYER_RADIUS
 from common.physics.world import PhysicsServer, PhysicsWorld
 from common.player_data import PlayerData
 from common.prop_data import PropData
@@ -24,11 +28,18 @@ PLACE_TRIES = 200     # attempts to find a free spot for each prop
 SPAWN_TRIES = 100     # attempts to find a free spot for each player
 
 
+class ServerBullet(NamedTuple):
+    data: BulletData
+    body: RigidBody
+    shooter: Connection
+
+
 class GameState:
     """Shared game data (players, props) and helpers to broadcast it."""
 
     def __init__(self):
         self.players: dict[Connection, PlayerData] = {}
+        self.seekers: set[Connection] = set()  # set by assign_roles; only seekers can shoot
         self.map_request_id = 1
         # the props are created at the start of every round
         self.props: list[PropData] = []
@@ -39,8 +50,11 @@ class GameState:
         self.physics = PhysicsServer(PhysicsWorld())
         self.physics.pre_step.append(self._drive_players)
         self.physics.post_step.append(self._sync_bodies)
+        self.physics.post_step.append(self._update_bullets)
         self.player_bodies: dict[Connection, RigidBody] = {}
         self.prop_bodies: list[RigidBody] = []  # index = prop entity id
+        self.bullets: dict[int, ServerBullet] = {}  # by bullet id
+        self.last_bullet_id = 0
 
         # the map is loaded once when the server starts
         self.load_map(MapData.from_image(MAP_PATH))
@@ -61,6 +75,7 @@ class GameState:
         self.players[conn] = PlayerData(name, 0, 0)
 
     def remove_player(self, conn: Connection) -> PlayerData | None:
+        self.seekers.discard(conn)
         body = self.player_bodies.pop(conn, None)
         if body is not None:
             self.physics.world.remove_body(body)
@@ -100,6 +115,52 @@ class GameState:
             if body is not None:
                 set_player_morph(body, player.morph_type)
 
+    def spawn_bullet(self, sender: Connection, message: SpawnBulletMessage) -> None:
+        """Shoot for a client: the bullet starts at the server's position of the
+        shooter, at the gun's tip, flying along the client's aim. Ignored if the
+        player can't shoot (not a seeker, no body, dead or morphed)."""
+        player = self.players[sender]
+        body = self.player_bodies.get(sender)
+        if sender not in self.seekers or body is None or player.hp <= 0 or player.morphed:
+            return
+        if not math.isfinite(message.aim_angle):  # a float32 from the wire can be NaN/inf
+            return
+
+        direction = pygame.Vector2(math.cos(message.aim_angle), math.sin(message.aim_angle))
+        data = BulletData(player.name, message.shot_seq, self._next_bullet_id())
+        bullet_body = make_bullet_body(body.position + direction * MUZZLE_DISTANCE, direction, owner=data)
+        self.physics.world.add_body(bullet_body)
+        self.bullets[data.bullet_id] = ServerBullet(data, bullet_body, sender)
+
+    def _next_bullet_id(self) -> int:
+        """A free 16 bit bullet id (they wrap around)."""
+        bullet_id = self.last_bullet_id
+        while True:
+            bullet_id = (bullet_id + 1) & 0xFFFF
+            if bullet_id not in self.bullets:
+                self.last_bullet_id = bullet_id
+                return bullet_id
+
+    def remove_bullet(self, bullet_id: int) -> None:
+        bullet = self.bullets.pop(bullet_id, None)
+        if bullet is not None:
+            self.physics.world.remove_body(bullet.body)
+
+    def _update_bullets(self, dt: float) -> None:
+        """After a physics step: a bullet that touched something other than its
+        shooter, or ran out of lifetime, is removed."""
+        for body, other in self.physics.world.trigger_events_for(Layer.BULLET):
+            bullet = self.bullets.get(body.collider.owner.bullet_id)
+            if bullet is None or not bullet.data.alive:
+                continue
+            if other is self.player_bodies.get(bullet.shooter):
+                continue  # a bullet never hits its shooter
+            bullet.data.alive = False
+        for bullet in self.bullets.values():
+            bullet.data.step(dt)
+        for bullet_id in [bullet_id for bullet_id, bullet in self.bullets.items() if not bullet.data.alive]:
+            self.remove_bullet(bullet_id)
+
     def simulate(self) -> None:
         """Advance the physics by one fixed step."""
         self.physics.step()
@@ -114,9 +175,10 @@ class GameState:
         for prop, body in zip(self.props, self.prop_bodies):
             prop.x, prop.y = body.position
 
-    def world_state_arrays(self) -> tuple[list[tuple], list[tuple]]:
-        """The players and props elements of a WORLD_STATE message."""
+    def world_state_arrays(self) -> tuple[list[tuple], list[tuple], list[tuple]]:
+        """The players, props and bullets elements of a WORLD_STATE message."""
         players = []
+        player_index = {conn: index for index, conn in enumerate(self.players)}
         for conn, player in self.players.items():
             body = self.player_bodies.get(conn)
             vx, vy = body.velocity if body is not None else (0.0, 0.0)
@@ -128,20 +190,28 @@ class GameState:
             (prop.entity_id, prop.x, prop.y, body.velocity.x, body.velocity.y)
             for prop, body in zip(self.props, self.prop_bodies)
         ]
-        return players, props
+        bullets = [
+            (
+                bullet_id, player_index.get(bullet.shooter, NO_SHOOTER), bullet.data.shot_seq,
+                bullet.body.position.x, bullet.body.position.y, bullet.body.velocity.x, bullet.body.velocity.y,
+            )
+            for bullet_id, bullet in self.bullets.items()
+        ]
+        return players, props, bullets
 
     def broadcast_world_state(self) -> None:
         """Send every client the whole world, with the last input applied for that client."""
-        players, props = self.world_state_arrays()
+        players, props, bullets = self.world_state_arrays()
         for conn, player in self.players.items():
             Protocol.send_message(
-                conn, Protocol.world_state(self.physics.tick, player.input_seq, players, props)
+                conn, Protocol.world_state(self.physics.tick, player.input_seq, players, props, bullets)
             )
 
     def assign_roles(self) -> None:
         """Pick a random seeker, make everyone else a hider, and send roles to all players."""
         conns = list(self.players)
         seeker = random.choice(conns)
+        self.seekers = {seeker}
         roles = [
             (self.players[conn].name, PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER)
             for conn in conns
@@ -239,7 +309,9 @@ class GameState:
         self.player_bodies[conn] = body
 
     def clear_bodies(self) -> None:
-        """Remove the player and prop bodies (the map colliders stay)."""
+        """Remove the player, prop and bullet bodies (the map colliders stay)."""
+        for bullet_id in list(self.bullets):
+            self.remove_bullet(bullet_id)
         for body in [*self.player_bodies.values(), *self.prop_bodies]:
             self.physics.world.remove_body(body)
         self.player_bodies.clear()

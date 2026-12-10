@@ -64,9 +64,12 @@ def set_player_morph(body: RigidBody, morph_type: int) -> None:
 
 
 def make_bullet_body(position, direction, owner=None) -> RigidBody:
-    """A bullet at `position` flying along `direction` (any non-zero length) at BULLET_SPEED."""
+    """A bullet at `position` flying along `direction` (any length) at BULLET_SPEED."""
+    direction = Vector2(direction)
+    if not direction:
+        direction = Vector2(1, 0)
     collider = Collider(
         Circle(materials.BULLET_RADIUS), Layer.BULLET, BULLET_MASK, is_trigger=True, owner=owner
     )
-    velocity = Vector2(direction).normalize() * materials.BULLET_SPEED
+    velocity = direction.normalize() * materials.BULLET_SPEED
     return RigidBody(collider, position=position, kind=BodyKind.KINEMATIC, velocity=velocity)

@@ -15,6 +15,7 @@ class MessageType(IntEnum):
     MAP_LOAD = 9
     MAP_LOAD_RESPONSE = 10
     WORLD_STATE = 11
+    SPAWN_BULLET = 12
 
 HEADER_STRUCT = Struct("<B") # Server -> client: message type
 CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player name
@@ -31,11 +32,16 @@ WORLD_STATE_PREFIX_STRUCT = Struct("<II") # Physics tick, last input sequence nu
 # World state player element: name, x, y, vx, vy, speed, move direction, morph prop type, hp, aim angle
 PLAYER_STATE_STRUCT = Struct("<16sddddfbbHBf")
 PROP_STATE_STRUCT = Struct("<Hdddd") # World state prop element: entity id, x, y, vx, vy
+# World state bullet element: bullet id, shooter (index in the players array), shooter's shot number, x, y, vx, vy
+BULLET_STATE_STRUCT = Struct("<HBHffff")
+SPAWN_BULLET_STRUCT = Struct("<Hf") # Shot number, aim angle (radians)
+NO_SHOOTER = 0xFF  # bullet state shooter index when the shooter left the game
 
 DATA_STRUCTS = {
     MessageType.REGISTER: Struct("<"), # Player name travels in the client header
     MessageType.REGISTER_RESPONSE: Struct("<HB"),
     MessageType.PLAYER_INPUT: PLAYER_INPUT_STRUCT,
+    MessageType.SPAWN_BULLET: SPAWN_BULLET_STRUCT,
     MessageType.HEARTBEAT: Struct("<"),
     MessageType.LEAVE_GAME: Struct("<"),
     MessageType.READY_STATE: Struct("<?"),
@@ -49,6 +55,7 @@ CLIENT_MESSAGE_TYPES = frozenset({
     MessageType.LEAVE_GAME,
     MessageType.MAP_LOAD_RESPONSE,
     MessageType.PLAYER_INPUT,
+    MessageType.SPAWN_BULLET,
 })
 
 # Messages only ever sent by the server (always carry the plain header).
@@ -290,6 +297,23 @@ class PlayerInputMessage(Message):
         self.aim_angle = aim_angle  # radians, see PlayerData.aim_angle
 
 
+class SpawnBulletMessage(Message):
+    """Message sent by a client when its player shoots.
+
+    The server spawns the bullet at its own position of the shooter, along
+    `aim_angle` (the client's aim when it clicked). `shot_seq` is copied into
+    the bullet's world state so the client can match it with its local bullet.
+    """
+
+    def __init__(self, shot_seq, aim_angle, sender):
+        data_struct = DATA_STRUCTS[MessageType.SPAWN_BULLET]
+        data = pack_header(MessageType.SPAWN_BULLET, sender) + data_struct.pack(shot_seq, aim_angle)
+        super().__init__(data, data_struct, has_sender=True)
+
+        self.shot_seq = shot_seq
+        self.aim_angle = aim_angle  # radians, see PlayerData.aim_angle
+
+
 class PlayerState(NamedTuple):
     """One player in a WorldStateMessage."""
 
@@ -316,15 +340,29 @@ class PropState(NamedTuple):
     vy: float
 
 
+class BulletState(NamedTuple):
+    """One bullet in a WorldStateMessage. `shooter` is the shooter's index in the
+    message's players array (NO_SHOOTER if they left)."""
+
+    bullet_id: int
+    shooter: int
+    shot_seq: int
+    x: float
+    y: float
+    vx: float
+    vy: float
+
+
 class WorldStateMessage(Message):
-    """Message sent by the server to each client every tick: every player and prop.
+    """Message sent by the server to each client every tick: every player, prop and bullet.
 
     Layout: WORLD_STATE_PREFIX_STRUCT (tick, last input sequence number applied
     for the receiving client), then the players array (PLAYER_STATE_STRUCT
-    elements), then the props array (PROP_STATE_STRUCT elements).
+    elements), the props array (PROP_STATE_STRUCT elements) and the bullets
+    array (BULLET_STATE_STRUCT elements).
     """
 
-    def __init__(self, tick, last_input_seq, players, props):
+    def __init__(self, tick, last_input_seq, players, props, bullets=()):
         encoded_players = [
             (encode_player_name(name), *rest) for name, *rest in players
         ]
@@ -333,6 +371,7 @@ class WorldStateMessage(Message):
             + WORLD_STATE_PREFIX_STRUCT.pack(tick, last_input_seq)
             + pack_array(PLAYER_STATE_STRUCT, encoded_players)
             + pack_array(PROP_STATE_STRUCT, props)
+            + pack_array(BULLET_STATE_STRUCT, bullets)
         )
         super().__init__(data, None)
         self.tick = tick
@@ -342,6 +381,7 @@ class WorldStateMessage(Message):
             for name, *rest in encoded_players
         ]
         self.props = [PropState(*prop) for prop in props]
+        self.bullets = [BulletState(*bullet) for bullet in bullets]
 
     @classmethod
     def from_bytes(cls, data: bytes):
@@ -350,9 +390,10 @@ class WorldStateMessage(Message):
             raise ValueError("invalid world state message size")
         tick, last_input_seq = WORLD_STATE_PREFIX_STRUCT.unpack_from(data, HEADER_STRUCT.size)
         players, offset = unpack_array(PLAYER_STATE_STRUCT, data, prefix_end)
-        props, end = unpack_array(PROP_STATE_STRUCT, data, offset)
+        props, offset = unpack_array(PROP_STATE_STRUCT, data, offset)
+        bullets, end = unpack_array(BULLET_STATE_STRUCT, data, offset)
         check_message_end(data, end)
-        return cls(tick, last_input_seq, players, props)
+        return cls(tick, last_input_seq, players, props, bullets)
 
 
 class HeartbeatMessage(Message):

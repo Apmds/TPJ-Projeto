@@ -34,6 +34,12 @@ class NetworkClient:
         Protocol.send_message(self.connection, Protocol.ready_state(ready, self.player_name))
         self.ready = ready
 
+    def send_shot(self, shot_seq: int, aim_angle: float) -> None:
+        """Ask the server to spawn a bullet for shot number `shot_seq`."""
+        if self.connection is None:
+            return
+        Protocol.send_message(self.connection, Protocol.spawn_bullet(shot_seq, aim_angle, self.player_name))
+
     def update(self, player=None) -> None:
         if self.connection is None:
             return

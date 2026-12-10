@@ -33,3 +33,5 @@ PROP_RESTITUTION = 0.2
 BULLET_RADIUS = 2
 BULLET_SPEED = 500.0
 BULLET_LIFETIME = 1.5      # seconds before a bullet that hit nothing disappears
+# Bullets spawn this far from the shooter's center, at the tip of the gun.
+MUZZLE_DISTANCE = 14
