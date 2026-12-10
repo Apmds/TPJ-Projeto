@@ -1,7 +1,6 @@
 import random
 import logging
 import pygame
-import time
 
 from common.protocol import Connection, Protocol
 from common.messages import GamePhase, Message, PlayerInputMessage, PlayerRole
@@ -17,6 +16,7 @@ from common.prop_types import PROP_TYPES
 from pathlib import Path
 from common.map_data import MapData
 from common.zones import ZONES
+from common.timer import Timer
 
 MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units
@@ -45,8 +45,8 @@ class GameState:
 
         # the phase of the game and when its timer runs out, on the monotonic clock
         self.phase = GamePhase.WAITING_ROOM
-        self.phase_end = 0.0
-        self.last_timer_send = 0.0
+        self.phase_timer = Timer()      # time left in the current phase
+        self.resend_timer = Timer()     # when to tell the clients the time left again
         # the role of every player, set at the start of the round
         self.roles: dict[Connection, PlayerRole] = {}
 
@@ -263,20 +263,20 @@ class GameState:
     def start_phase(self, phase: GamePhase, seconds: float) -> None:
         """Start the timer of a phase and tell the clients right away."""
         self.phase = phase
-        self.phase_end = time.monotonic() + seconds
+        self.phase_timer.start(seconds)
         self.send_timer()
 
     def seconds_left(self) -> float:
         return max(0.0, self.phase_end - time.monotonic())
 
     def timer_expired(self) -> bool:
-        return time.monotonic() >= self.phase_end
+        return self.phase_timer.expired
 
     def send_timer(self) -> None:
-        self.last_timer_send = time.monotonic()
-        self.broadcast(Protocol.timer_update(self.phase, self.seconds_left()))
+        self.resend_timer.start(TIMER_SEND_INTERVAL)
+        self.broadcast(Protocol.timer_update(self.phase, self.phase_timer.seconds_left))
 
     def update_timer(self) -> None:
         # send the time left once per second, a lost message is fixed by the next one
-        if time.monotonic() - self.last_timer_send >= TIMER_SEND_INTERVAL:
+        if self.resend_timer.expired:
             self.send_timer()

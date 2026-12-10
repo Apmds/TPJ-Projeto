@@ -76,7 +76,7 @@ class GameMenu(Menu):
         self.leave()
 
     def timer_text(self) -> str:
-        seconds = math.ceil(self.world.seconds_left)
+        seconds = math.ceil(self.world.timer.seconds_left)
         try:
             role = PlayerRole(self.role).name.title()
         except (TypeError, ValueError):

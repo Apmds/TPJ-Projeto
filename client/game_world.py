@@ -23,6 +23,7 @@ from common.physics.entities import make_player_body, make_prop_body
 from common.physics.map_colliders import build_map_colliders
 from common.physics.shapes import Circle
 from common.physics.world import PhysicsServer, PhysicsWorld
+from common.timer import Timer
 
 
 TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
@@ -43,7 +44,7 @@ class GameWorld:
         # the phase and the time left, sent by the server
         # the world is created when the pregame starts, so that is the first phase
         self.phase = GamePhase.PREGAME
-        self.seconds_left = 0.0
+        self.timer = Timer()
         self.map = None     # built when the server sends the map
         # Local copy of the server's physics, built with the map. It predicts
         # every player and prop between server updates.
@@ -107,8 +108,6 @@ class GameWorld:
             self.player.move_dir = (0, 0)
         else:
             self.controller.update()
-        # count down between the messages of the server
-        self.seconds_left = max(0.0, self.seconds_left - dt)
         if self.physics is not None:
             self.physics.update(dt)
         self.player.update(dt)
@@ -154,7 +153,7 @@ class GameWorld:
 
         if message.message_type is MessageType.TIMER_UPDATE:
             self.phase = message.phase
-            self.seconds_left = message.seconds_left
+            self.timer.start(message.seconds_left)
             return True
 
         return False
@@ -237,11 +236,6 @@ class GameWorld:
         The local player keeps its own input (move direction) and morph, since the
         client owns those and the server's copy may be one update behind.
         """
-        if local:
-            error = player.position.distance_to(pygame.Vector2(state.x, state.y))
-            if error > 1.0:
-                print(f"correction {error:.1f}")
-
         player.position = pygame.Vector2(state.x, state.y)
         if player.body is not None:
             player.body.velocity = (state.vx, state.vy)
