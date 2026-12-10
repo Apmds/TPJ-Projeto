@@ -28,8 +28,8 @@ PLAYER_INPUT_STRUCT = Struct("<IbbH") # Input sequence number, move direction, m
 # Map load prop element: x, y (center), prop type. A prop's entity id is its index in the array.
 PROP_DATA_STRUCT = Struct("<ddH")
 WORLD_STATE_PREFIX_STRUCT = Struct("<II") # Physics tick, last input sequence number the server applied for the receiver
-# World state player element: name, x, y, vx, vy, speed, move direction, morph prop type
-PLAYER_STATE_STRUCT = Struct("<16sddddfbbH")
+# World state player element: name, x, y, vx, vy, speed, move direction, morph prop type, hp
+PLAYER_STATE_STRUCT = Struct("<16sddddfbbHB")
 PROP_STATE_STRUCT = Struct("<Hdddd") # World state prop element: entity id, x, y, vx, vy
 
 DATA_STRUCTS = {
@@ -301,6 +301,7 @@ class PlayerState(NamedTuple):
     move_x: int
     move_y: int
     morph_type: int
+    hp: int
 
 
 class PropState(NamedTuple):

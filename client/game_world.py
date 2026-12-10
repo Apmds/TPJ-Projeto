@@ -221,6 +221,7 @@ class GameWorld:
         if player.body is not None:
             player.body.velocity = (state.vx, state.vy)
         player.current_speed = state.speed
+        player.hp = state.hp
         if not local:
             player.move_dir = (state.move_x, state.move_y)
             player.morph_type = state.morph_type

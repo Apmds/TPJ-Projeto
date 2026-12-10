@@ -62,7 +62,7 @@ class Protocol:
 
     @staticmethod
     def world_state(tick, last_input_seq, players, props) -> WorldStateMessage:
-        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type) tuples.
+        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type, hp) tuples.
         `props`: (entity_id, x, y, vx, vy) tuples."""
         return WorldStateMessage(tick, last_input_seq, players, props)
 

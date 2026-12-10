@@ -119,7 +119,7 @@ class GameState:
             vx, vy = body.velocity if body is not None else (0.0, 0.0)
             players.append((
                 player.name, player.x, player.y, vx, vy, player.speed,
-                player.move_x, player.move_y, player.morph_type,
+                player.move_x, player.move_y, player.morph_type, player.hp,
             ))
         props = [
             (prop.entity_id, prop.x, prop.y, body.velocity.x, body.velocity.y)

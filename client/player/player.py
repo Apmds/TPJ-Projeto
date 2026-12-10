@@ -121,6 +121,14 @@ class Player:
         self._data.speed = speed
 
     @property
+    def hp(self) -> int:
+        return self._data.hp
+
+    @hp.setter
+    def hp(self, hp: int) -> None:
+        self._data.hp = hp
+
+    @property
     def name(self) -> str:
         return self._data.name
 

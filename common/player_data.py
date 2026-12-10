@@ -12,6 +12,7 @@ class PlayerData:
         speed=BASE_SPEED,
         move_x=0,
         move_y=0,
+        hp=3,
     ):
         self.name = name
         self.x = x
@@ -22,6 +23,7 @@ class PlayerData:
         self.move_x = move_x  # Input move direction (not normalized; 0, 0 = not moving)
         self.move_y = move_y
         self.input_seq = 0  # sequence number of the last input applied (server side)
+        self.hp = hp  # Hit points left
 
     @property
     def morphed(self) -> bool:
