@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pygame
 
 from client.animation.animation import Animation
@@ -14,7 +12,7 @@ from common.messages import PlayerRole
 from common.player_data import PlayerData
 from common.prop_types import PropTypeId, get_prop_type
 
-SPRITESHEET_PATH = Path(__file__).resolve().parent.parent / "assets" / "player" / "player_spritesheet.png"
+SPRITESHEET = "player/player_spritesheet.png"
 SHEET_ROWS = 4  # rows: down, up, left, right
 SHEET_COLS = 4  # cols: idle1, idle2, running1, running2
 DIRECTIONS = ("down", "up", "left", "right")
@@ -26,11 +24,11 @@ def _make_animation_player() -> AnimationPlayer:
     for row, direction in enumerate(DIRECTIONS):
         animations.add(
             f"idle_{direction}",
-            Animation(SPRITESHEET_PATH, SHEET_ROWS, SHEET_COLS, [(row, 0), (row, 1)], ANIM_FPS),
+            Animation(SPRITESHEET, SHEET_ROWS, SHEET_COLS, [(row, 0), (row, 1)], ANIM_FPS),
         )
         animations.add(
             f"running_{direction}",
-            Animation(SPRITESHEET_PATH, SHEET_ROWS, SHEET_COLS, [(row, 2), (row, 3)], ANIM_FPS),
+            Animation(SPRITESHEET, SHEET_ROWS, SHEET_COLS, [(row, 2), (row, 3)], ANIM_FPS),
         )
     animations.play("idle_down")
     return animations

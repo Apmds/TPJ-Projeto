@@ -102,7 +102,7 @@ class DebugOverlay:
 
     def _draw_panel(self, renderer: Renderer) -> None:
         if self._font is None:
-            self._font = Font(Font.get_default_font(), 15)
+            self._font = Font(size=15)
         font = self._font
 
         lines = self.lines()

@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import pygame
 from pygame import Vector2
-from pygame.typing import ColorLike, FileLike, Point, RectLike
+from pygame.typing import ColorLike, Point, RectLike
 
 from client.camera import Camera
+from client.resource_loader import FontResource, ResourceLoader
 
 Color = ColorLike
 Surface = pygame.Surface
@@ -48,8 +49,13 @@ class Display:
 
 
 class Font:
-    def __init__(self, filename: FileLike | None = None, size: int = 20):
-        self.__font = pygame.font.Font(filename, size)
+    """`filename` is a font file inside the assets folder; None is pygame's default font."""
+
+    def __init__(self, filename: str | None = None, size: int = 20):
+        if filename is None:
+            self.__font = pygame.font.Font(None, size)
+        else:
+            self.__font = ResourceLoader.get_instance().get(filename, FontResource).font(size)
         self.size = size
 
     def render(self, text: str | bytes | None, antialias: bool, color: Color, background: Color | None = None) -> Surface:
@@ -57,10 +63,6 @@ class Font:
 
     def measure(self, text: str | bytes) -> Vector2:
         return Vector2(self.__font.size(text))
-
-    @staticmethod
-    def get_default_font() -> str:
-        return pygame.font.get_default_font()
 
 
 class Renderer:
