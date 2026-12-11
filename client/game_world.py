@@ -1,6 +1,5 @@
 import math
 from random import randint
-from pathlib import Path
 
 import pygame
 
@@ -29,8 +28,6 @@ from common.physics.shapes import Circle
 from common.physics.world import PhysicsServer, PhysicsWorld
 from common.timer import Timer
 
-
-TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
 
 # Debug overlay: collider outline colors per layer, and how far (in seconds of
 # travel) the velocity line reaches.
@@ -242,7 +239,7 @@ class GameWorld:
             player.body = None
 
     def load_map(self, map_data: MapData, props: list[PropData]) -> None:
-        self.map = GameMap(map_data, TILESET_PATH)
+        self.map = GameMap(map_data)
         self.prop_manager.load_props(props)
         self.build_physics(map_data)
 
