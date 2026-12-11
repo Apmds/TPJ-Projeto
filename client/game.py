@@ -1,12 +1,13 @@
 from client.menus.main_menu import MainMenu
 from client.menus.game_menu import GameMenu
+from client.menus.server_menu import ServerMenu
 from client.menus.waiting_menu import WaitingMenu
 from client.debug_overlay import DebugOverlay
 from client.event_manager import Event, EventManager, EventType
 from client.renderer import Renderer
 
 class Game:
-    def __init__(self, player_name="Player"):
+    def __init__(self, player_name=""):
         self.renderer = Renderer.get_instance()
         self.renderer.init_display((1280, 720))
         self.player_name = player_name
@@ -95,7 +96,13 @@ class Game:
         if button.text == "Quit":
             self.running = False
         if button.text == "Play":
-            self.change_menu(WaitingMenu(self.player_name))
+            self.change_menu(ServerMenu(self.player_name))
+        if isinstance(self.current_menu, ServerMenu):
+            connection = self.current_menu.get_connection(button)
+            if connection is not None:
+                host, port, player_name = connection
+                self.player_name = player_name
+                self.change_menu(WaitingMenu(player_name, host=host, port=port))
         if button.text == "Ready":
             if isinstance(self.current_menu, WaitingMenu):
                 self.current_menu.set_ready()

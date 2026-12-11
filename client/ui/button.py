@@ -79,7 +79,14 @@ class Button:
             background_color = pygame.Color(self.color)
 
         self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
-        self.renderer.draw_text(self.font, self.text, self.rect.topleft, pygame.Color(255, 255, 255), ui=True)
+        self.renderer.draw_text(
+            self.font,
+            self.text,
+            self.rect.center,
+            pygame.Color(255, 255, 255),
+            centered=True,
+            ui=True,
+        )
 
     def update(self):
         mouse_pos = pygame.mouse.get_pos()

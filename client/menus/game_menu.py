@@ -37,7 +37,26 @@ class GameMenu(Menu):
         for button in self.buttons:
             button.draw()
 
-        self.renderer.draw_text(self.title_font, self.timer_text(), (1280/2, 50), pygame.Color(255, 255, 255), ui=True)
+        top_row_y = self.buttons[0].rect.centery
+        display_width = self.renderer.display.width
+        self.renderer.draw_text(
+            self.title_font,
+            self.timer_text(),
+            (display_width / 2, top_row_y),
+            pygame.Color(255, 255, 255),
+            centered=True,
+            ui=True,
+        )
+
+        hp_text = f"HP: {self.world.player.hp}"
+        hp_size = self.title_font.measure(hp_text)
+        self.renderer.draw_text(
+            self.title_font,
+            hp_text,
+            (display_width - hp_size.x - 20, top_row_y - hp_size.y / 2),
+            pygame.Color(255, 255, 255),
+            ui=True,
+        )
 
     def update(self):
         for button in self.buttons:
