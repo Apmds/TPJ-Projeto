@@ -1,8 +1,10 @@
 import pygame
 
 from client.renderer import Renderer
+from client.resource_loader import ImageResource, ResourceLoader
 from common.map_data import TILE
 
+TILESET = "tileset/tileset.png"
 SHEET_TILE = 16     # pixels per tile in the tileset image (drawn at 2x)
 
 # where each kind sits in the tileset image: (column, row)
@@ -41,18 +43,18 @@ FILL_COLOR = (155, 212, 195)
 
 
 class GameMap:
-    def __init__(self, map_data, tileset_path):
+    def __init__(self, map_data, tileset=TILESET):
         self.renderer = Renderer.get_instance()
         self.data = map_data
         self.tiles = map_data.tiles
         self.cols, self.rows = map_data.cols, map_data.rows
         self.width, self.height = map_data.width, map_data.height
 
-        self.tile_images = self._load_tile_images(tileset_path)
+        self.tile_images = self._load_tile_images(tileset)
         self.image = self._build_image()
 
-    def _load_tile_images(self, path):
-        sheet = pygame.image.load(path).convert_alpha()
+    def _load_tile_images(self, tileset):
+        sheet = ResourceLoader.get_instance().get(tileset, ImageResource).surface
         images = {}
         for kind, (col, row) in TILE_CELLS.items():
             cell = sheet.subsurface(col * SHEET_TILE, row * SHEET_TILE, SHEET_TILE, SHEET_TILE)

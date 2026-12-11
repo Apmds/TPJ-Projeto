@@ -1,26 +1,14 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pygame
 
-# Sheets shared between all animations/objects using the same file.
-_sheet_cache: dict[Path, pygame.Surface] = {}
-
-
-def _load_sheet(path: Path) -> pygame.Surface:
-    sheet = _sheet_cache.get(path)
-    if sheet is None:
-        sheet = pygame.image.load(path)
-        # convert_alpha needs a display; fall back to the raw surface without one
-        if pygame.display.get_surface() is not None:
-            sheet = sheet.convert_alpha()
-        _sheet_cache[path] = sheet
-    return sheet
+from client.resource_loader import ImageResource, ResourceLoader
 
 
 class Animation:
     """A sequence of frames cut from a sprite sheet grid.
+
+    spritesheet: a surface, or an image path inside the assets folder.
 
     frames: list of (row, col) cells of the sheet, played in order.
     fps: frames shown per second.
@@ -29,7 +17,7 @@ class Animation:
 
     def __init__(
         self,
-        spritesheet: str | Path | pygame.Surface,
+        spritesheet: str | pygame.Surface,
         rows: int,
         cols: int,
         frames: list[tuple[int, int]],
@@ -66,7 +54,7 @@ class Animation:
         if isinstance(self._spritesheet, pygame.Surface):
             sheet = self._spritesheet
         else:
-            sheet = _load_sheet(Path(self._spritesheet).resolve())
+            sheet = ResourceLoader.get_instance().get(self._spritesheet, ImageResource).surface
         w = sheet.get_width() // self.cols
         h = sheet.get_height() // self.rows
         return [sheet.subsurface(pygame.Rect(col * w, row * h, w, h)) for row, col in self.frames]

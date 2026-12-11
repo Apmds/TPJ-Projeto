@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 
 import pygame
 from pygame import Vector2
 
 from client.event_manager import Event, EventManager, EventType
 from client.renderer import Renderer
+from client.resource_loader import ImageResource, ResourceLoader
 from common.physics.materials import MUZZLE_DISTANCE
 from client.player.player import Player
 
-GUN_IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "player" / "gun.png"
+GUN_IMAGE = "player/gun.png"
 ORBIT_RADIUS = 9  # distance from the player's center to the gun's center
 
 _gun_image: pygame.Surface | None = None
@@ -22,7 +22,7 @@ def _load_gun_image() -> pygame.Surface:
     visible pixels so it is centered on the gun's position. Loaded once."""
     global _gun_image
     if _gun_image is None:
-        image = pygame.image.load(GUN_IMAGE_PATH)
+        image = ResourceLoader.get_instance().get(GUN_IMAGE, ImageResource).surface
         _gun_image = image.subsurface(image.get_bounding_rect()).copy()
     return _gun_image
 

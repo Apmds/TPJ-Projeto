@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pygame
 
 from common.prop_data import PropData
@@ -7,12 +5,12 @@ from common.prop_types import PropType, PropTypeId
 from client.animation.animation_player import AnimationPlayer
 from client.animation.animation import Animation
 
-PROPS_DIR = Path(__file__).resolve().parent.parent / "assets" / "props"
+PROPS_DIR = "props"
 
 
 def _still(file: str, rows: int = 1, cols: int = 1, cell: tuple[int, int] = (0, 0)) -> dict[str, Animation]:
     """Single-frame "idle" animation from one cell of an image."""
-    return {"idle": Animation(PROPS_DIR / file, rows, cols, [cell])}
+    return {"idle": Animation(f"{PROPS_DIR}/{file}", rows, cols, [cell])}
 
 # Animations per prop type. Animation objects hold no playback state, so all
 # props of a type share them; each prop gets its own AnimationPlayer.
