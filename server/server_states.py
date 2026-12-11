@@ -1,7 +1,7 @@
 import logging
 
 from common.fsm import State, Transition
-from common.messages import GamePhase, MessageType, RegisterResponseCode
+from common.messages import GamePhase, MessageType, PlayerRole, RegisterResponseCode
 from common.prop_types import PROP_TYPES, PropTypeId
 from common.protocol import Connection, Protocol
 
@@ -140,12 +140,29 @@ class GameplayState(ServerState):
         server.game.start_phase(GamePhase.GAMEPLAY, ROUND_SECONDS)
 
     def update(self, server):
-        # TODO: win conditions ("seekers_win", "hiders_win")
         server.game.simulate()
         server.game.broadcast_world_state()
         server.game.update_timer()
-        if server.game.timer_expired():
-            server.event = "round_timer_ends"
+
+        hiders_alive = any(
+            player.hp > 0
+            for player in server.game.players.values()
+            if player.role is PlayerRole.HIDER
+        )
+        seekers_alive = any(
+            player.hp > 0
+            for player in server.game.players.values()
+            if player.role is PlayerRole.SEEKER
+        )
+        if not seekers_alive:
+            server.game.broadcast(Protocol.round_result(PlayerRole.HIDER))
+            server.event = "hiders_win"
+        elif not hiders_alive:
+            server.game.broadcast(Protocol.round_result(PlayerRole.SEEKER))
+            server.event = "seekers_win"
+        elif server.game.timer_expired():
+            server.game.broadcast(Protocol.round_result(PlayerRole.HIDER))
+            server.event = "hiders_win"
 
     def exit(self, server):
         # back to the waiting room: no bodies until the next round
@@ -164,7 +181,6 @@ SERVER_STATES = [__waiting_room_state, __pregame_state, __gameplay_state, __end_
 SERVER_TRANSITIONS = {
     "all_ready": Transition(__waiting_room_state, __pregame_state),
     "pregame_timer_ends": Transition(__pregame_state, __gameplay_state),
-    "round_timer_ends": Transition(__gameplay_state, __waiting_room_state),
     "seekers_win": Transition(__gameplay_state, __waiting_room_state),
     "hiders_win": Transition(__gameplay_state, __waiting_room_state),
 }

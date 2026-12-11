@@ -1,6 +1,6 @@
 import pygame
 
-from common.messages import MessageType
+from common.messages import MessageType, PlayerRole
 from client.event_manager import Event, EventManager, EventType
 from client.network_client import NetworkClient
 from client.renderer import Font, Renderer
@@ -9,11 +9,12 @@ from client.ui.button import Button
 
 
 class WaitingMenu(Menu):
-    def __init__(self, player_name="Player", network=None):
+    def __init__(self, player_name="Player", network=None, winning_role=None):
         self.renderer = Renderer.get_instance()
         self.title_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.players: dict[str, bool] = {}
+        self.winning_role = PlayerRole(winning_role) if winning_role is not None else None
         self.event_manager = EventManager.get_instance()
         self.network = network if network is not None else NetworkClient(self.player_name)
         self.event_manager.register_handler(
@@ -27,6 +28,16 @@ class WaitingMenu(Menu):
 
     def draw(self):
         self.renderer.draw_text(self.title_font, "Waiting room", (20, 70), pygame.Color(255, 0, 0), ui=True)
+
+        if self.winning_role is not None:
+            winner = self.winning_role.name.title()
+            self.renderer.draw_text(
+                self.title_font,
+                f"{winner}s win!",
+                (1280 / 2, 100),
+                pygame.Color(255, 255, 0),
+                ui=True,
+            )
 
         for index, (name, ready) in enumerate(self.players.items()):
             status = "Ready" if ready else "Not ready"

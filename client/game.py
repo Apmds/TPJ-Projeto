@@ -80,7 +80,7 @@ class Game:
 
         network = self.current_menu.transfer_network()
         player_name = self.current_menu.player_name.decode("utf-8", errors="replace")
-        self.change_menu(WaitingMenu(player_name, network))
+        self.change_menu(WaitingMenu(player_name, network, event.get("winning_role")))
         return True
 
     def handle_button_click(self, event: Event) -> bool:
