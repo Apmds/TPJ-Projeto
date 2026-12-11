@@ -126,7 +126,7 @@ def _static_box(min_x, min_y, max_x, max_y) -> RigidBody:
     collider = Collider(
         Box((max_x - min_x) / 2, (max_y - min_y) / 2),
         Layer.MAP,
-        Layer.PLAYER | Layer.PROP,
+        Layer.PLAYER | Layer.PROP | Layer.BULLET,
     )
     center = ((min_x + max_x) / 2, (min_y + max_y) / 2)
     return RigidBody(collider, position=center, kind=BodyKind.STATIC)

@@ -54,8 +54,7 @@ class WaitingMenu(Menu):
         if message.message_type is MessageType.PLAYER_LIST_UPDATE:
             self.players = dict(message.players)
         elif message.message_type is MessageType.PLAYER_ROLE_ASSIGN:
-            role = message.roles.get(self.player_name.decode("utf-8", errors="replace"))
-            self.event_manager.post(Event(EventType.GAME_STARTED, {"role": role}))
+            self.event_manager.post(Event(EventType.GAME_STARTED, {"roles": message.roles}))
             return True
         return False
 

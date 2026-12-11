@@ -4,11 +4,13 @@ import pygame
 
 from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
+from client.event_manager import Event, EventManager, EventType
 from client.props.prop import make_prop_animation_player
 from common.fsm import FSM, State, Transition
 from common.movement import ACCELERATION, BASE_SPEED, MAX_SPEED
 from common.physics.body import RigidBody
 from common.physics.entities import set_player_morph
+from common.messages import PlayerRole
 from common.player_data import PlayerData
 from common.prop_types import PropTypeId, get_prop_type
 
@@ -71,6 +73,7 @@ class Player:
         self._last_pos = self.position
         self.animation_player = _make_animation_player()
         self.morph_animation_player: AnimationPlayer | None = None  # prop sprite while morphed
+        self.gun = None
 
         self.idle_state = IdleState()
         self.running_state = RunningState()
@@ -98,6 +101,7 @@ class Player:
         if self.is_dead:
             return
         self.fsm.update(f"die_{self.fsm.current.name}", self)
+        EventManager.get_instance().post(Event(EventType.PLAYER_DIED, {"name": self.name}))
 
     @property
     def data(self) -> PlayerData:
@@ -119,6 +123,20 @@ class Player:
     @current_speed.setter
     def current_speed(self, speed: float) -> None:
         self._data.speed = speed
+
+    @property
+    def hp(self) -> int:
+        return self._data.hp
+
+    @hp.setter
+    def hp(self, hp: int) -> None:
+        self._data.hp = hp
+        if hp <= 0:
+            self.kill()
+
+    @property
+    def role(self) -> PlayerRole:
+        return self._data.role
 
     @property
     def name(self) -> str:
@@ -194,6 +212,8 @@ class Player:
             return
 
         self.animation_player.draw(self.position)
+        if self.gun is not None:
+            self.gun.draw()
 
     @property
     def ready(self) -> bool:

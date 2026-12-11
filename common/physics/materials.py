@@ -25,3 +25,13 @@ DRIVE_GAIN = 15.0
 
 # Props (boxes). Mass and drag are per type, in common/prop_types.py.
 PROP_RESTITUTION = 0.2
+
+# Bullets (small trigger circles moved at a constant velocity). At 60 Hz a
+# bullet moves BULLET_SPEED / 60 (~8.3) units per step: less than the thinnest
+# thing it can hit (a 16 unit prop plus its own diameter), so it can't skip
+# through anything.
+BULLET_RADIUS = 2
+BULLET_SPEED = 500.0
+BULLET_LIFETIME = 1.5      # seconds before a bullet that hit nothing disappears
+# Bullets spawn this far from the shooter's center, at the tip of the gun.
+MUZZLE_DISTANCE = 14

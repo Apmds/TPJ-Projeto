@@ -1,16 +1,22 @@
-"""Bodies for the game's entities, built the same way on the server and the clients.
+"""Bodies for the game's entities.
 
 Players are circles. Props are boxes sized and weighted by their PropType. A
 morphed player keeps the PLAYER layer but takes its prop's box, mass and drag.
+Bullets are small kinematic trigger circles: they report what they touch but
+never push anything.
 """
+from pygame import Vector2
+
 from common.physics import materials
-from common.physics.body import RigidBody
+from common.physics.body import BodyKind, RigidBody
 from common.physics.collider import Collider, Layer
 from common.physics.shapes import Box, Circle
 from common.prop_types import PropTypeId, get_prop_type
 
-# Players and props collide with the map and with each other.
-ENTITY_MASK = Layer.MAP | Layer.PLAYER | Layer.PROP
+# Players and props collide with the map and with each other, and can be hit by bullets.
+ENTITY_MASK = Layer.MAP | Layer.PLAYER | Layer.PROP | Layer.BULLET
+# Bullets hit the map, players and props (not other bullets).
+BULLET_MASK = Layer.MAP | Layer.PLAYER | Layer.PROP
 
 
 def make_player_body(position, owner=None) -> RigidBody:
@@ -55,3 +61,15 @@ def set_player_morph(body: RigidBody, morph_type: int) -> None:
     collider.shape = Box.from_size(prop_type.collider_size)
     body.mass = prop_type.mass
     body.linear_drag = prop_type.linear_drag
+
+
+def make_bullet_body(position, direction, owner=None) -> RigidBody:
+    """A bullet at `position` flying along `direction` (any length) at BULLET_SPEED."""
+    direction = Vector2(direction)
+    if not direction:
+        direction = Vector2(1, 0)
+    collider = Collider(
+        Circle(materials.BULLET_RADIUS), Layer.BULLET, BULLET_MASK, is_trigger=True, owner=owner
+    )
+    velocity = direction.normalize() * materials.BULLET_SPEED
+    return RigidBody(collider, position=position, kind=BodyKind.KINEMATIC, velocity=velocity)

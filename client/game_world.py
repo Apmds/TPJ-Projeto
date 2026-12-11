@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pygame
 
-from common.messages import GamePhase, Message, MessageType, PlayerRole, PlayerState, PropState
+from common.bullet_data import BulletData
+from common.messages import BulletState, GamePhase, Message, MessageType, PlayerRole, PlayerState, PropState
+from common.rules import can_shoot, is_frozen
 from common.prop_data import PropData
 from client.camera import Camera
 from client.debug_overlay import DebugOverlay
@@ -14,6 +16,8 @@ from client.player.controller import PlayerController
 from client.player.player import Player
 from client.props.prop import Prop
 from client.props.prop_manager import PropManager
+from client.weapons.bullet import Bullet
+from client.weapons.gun import Gun
 from client.game_map import GameMap
 from common.map_data import MapData
 from common.movement import apply_player_drive
@@ -38,9 +42,15 @@ COLLIDER_COLORS = {
 TRIGGER_COLOR = (80, 200, 255)
 VELOCITY_LINE_TIME = 0.15
 
+# How long our own bullet waits for the server's copy of it (matched by shot
+# number) before it is dropped, e.g. when the SPAWN_BULLET message was lost.
+PREDICTED_BULLET_TIMEOUT = 0.5
+
 class GameWorld:
-    def __init__(self, player_name: str = "Player", role=None):
-        self.role = role
+    def __init__(self, player_name: str = "Player", roles=None):
+        """`roles`: every player's PlayerRole by name (from the role assign
+        message); players missing from it are hiders. Seekers carry a gun."""
+        self.roles = dict(roles or {})
         # the phase and the time left, sent by the server
         # the world is created when the pregame starts, so that is the first phase
         self.phase = GamePhase.PREGAME
@@ -59,11 +69,20 @@ class GameWorld:
             player_name,
         )
         self.players: dict[str, Player] = {}
+        self._apply_role(self.player)
+        # Bullets the server sent, by bullet id. They stay here after dying
+        # locally (hit something) until the server drops them, so a world state
+        # that still has them doesn't bring them back.
+        self.bullets: dict[int, Bullet] = {}
+        # Our own shots not seen in a world state yet, by shot number.
+        self.predicted_bullets: dict[int, Bullet] = {}
         self.controller = PlayerController(self.player)
         self.prop_manager = PropManager(interaction_range=70)
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.KEYDOWN, self.handle_keydown)
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
+        self.event_manager.register_handler(EventType.MOUSEBUTTONDOWN, self.handle_mouse_down)
+        self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot)
         self.props = self.prop_manager.props
 
         self.renderer = Renderer.get_instance()
@@ -76,9 +95,13 @@ class GameWorld:
         self.debug_overlay.add_section("Physics", self.debug_physics_lines)
         self.debug_overlay.add_section("Players", self.debug_player_lines)
 
+    def _apply_role(self, player: Player) -> None:
+        player.data.role = self.roles.get(player.name, PlayerRole.HIDER)
+        if player.role is PlayerRole.SEEKER:
+            player.gun = Gun(player)
+
     def is_frozen(self) -> bool:
-        # during the pregame the seeker waits while the hiders hide
-        return self.phase is GamePhase.PREGAME and self.role == PlayerRole.SEEKER
+        return is_frozen(self.phase, self.player.data)
     
     def get_nearest_prop(self) -> Prop | None:
         return self.prop_manager.find_nearest(self.player.position)
@@ -92,6 +115,42 @@ class GameWorld:
             return True
 
         return False
+
+    def handle_mouse_down(self, event: Event) -> bool:
+        if event.get("button") != 1 or self.player.gun is None:
+            return False
+        if EventManager.get_instance().keyboard_captured:
+            return False
+        if not can_shoot(self.phase, self.player.data):
+            return False
+        self.player.gun.shoot()
+        return True
+
+    def handle_gun_shot(self, event: Event) -> bool:
+        """Spawn our bullet right away; the server's copy replaces it when it
+        arrives in a world state (see apply_bullet_states)."""
+        if self.physics is not None and event.get("shooter") == self.player.name:
+            shot_seq = event.get("shot_seq")
+            self.predicted_bullets[shot_seq] = self.spawn_bullet(
+                self.player.name, shot_seq, event.get("position"), event.get("direction")
+            )
+        return True
+
+    def spawn_bullet(self, shooter_name: str | None, shot_seq: int, position, direction) -> Bullet:
+        shooter = self.player if shooter_name == self.player.name else self.players.get(shooter_name)
+        bullet = Bullet(shooter, BulletData(shooter_name, shot_seq), position, direction)
+        self.physics.world.add_body(bullet.body)
+        return bullet
+
+    def all_bullets(self) -> list[Bullet]:
+        return [*self.bullets.values(), *self.predicted_bullets.values()]
+
+    def kill_bullet(self, bullet: Bullet) -> None:
+        """Stop drawing and simulating a bullet (it stays tracked, see self.bullets)."""
+        if bullet.alive:
+            bullet.data.alive = False
+        if bullet.body in self.physics.world.bodies:
+            self.physics.world.remove_body(bullet.body)
 
     def toggle_morph(self) -> None:
         if self.player.morphed:
@@ -115,6 +174,9 @@ class GameWorld:
             player.update(dt)
         self.prop_manager.update(dt)
         self.update_camera(dt)
+        if self.player.gun is not None:
+            mouse = self.renderer.screen_to_world(pygame.mouse.get_pos())
+            self.player.gun.aim_at(mouse)
 
     def update_camera(self, dt: float) -> None:
         smoothing = 1 - math.exp(-self.camera_follow_speed * dt)
@@ -163,6 +225,7 @@ class GameWorld:
         player = self.players.get(name)
         if player is None:
             player = self.players[name] = Player(name=name)
+            self._apply_role(player)
             if self.physics is not None:
                 self._add_player_body(player)
         return player
@@ -183,6 +246,9 @@ class GameWorld:
         self.physics = PhysicsServer(PhysicsWorld())
         self.physics.pre_step.append(self._drive_players)
         self.physics.post_step.append(self._sync_bodies)
+        self.physics.post_step.append(self._update_bullets)
+        self.bullets = {}
+        self.predicted_bullets = {}
         world = self.physics.world
         for body in build_map_colliders(map_data):
             world.add_body(body)
@@ -212,6 +278,29 @@ class GameWorld:
         for prop, body in self.prop_bodies:
             prop.pos = body.position
 
+    def _update_bullets(self, dt: float) -> None:
+        """After a physics step: kill bullets that touched something (other than
+        their shooter) or ran out of lifetime.
+
+        Our own unconfirmed bullets are dropped after PREDICTED_BULLET_TIMEOUT
+        when online. Offline (sandbox, no world state ever) they live their
+        whole lifetime; dead ones are dropped after the timeout too.
+        """
+        for body, other in self.physics.world.trigger_events_for(Layer.BULLET):
+            bullet: Bullet = body.collider.owner
+            if not bullet.ignores(other):
+                self.kill_bullet(bullet)
+        for bullet in self.all_bullets():
+            bullet.data.step(dt)
+            if not bullet.alive:
+                self.kill_bullet(bullet)
+
+        online = self.server_tick is not None
+        for shot_seq, bullet in list(self.predicted_bullets.items()):
+            if bullet.data.age > PREDICTED_BULLET_TIMEOUT and (online or not bullet.alive):
+                self.kill_bullet(bullet)
+                del self.predicted_bullets[shot_seq]
+
     def apply_world_state(self, message: Message) -> None:
         """Snap every player and prop to the server's state, then keep
         simulating locally until the next one. States older than the last one
@@ -228,21 +317,49 @@ class GameWorld:
                 self.apply_player_state(self.get_player(state.name), state, local=False)
         for state in message.props:
             self.apply_prop_state(state)
+        self.apply_bullet_states(message.players, message.bullets)
+
+    def apply_bullet_states(self, players: list[PlayerState], states: list[BulletState]) -> None:
+        """Match the server's bullets: snap known ones, adopt our own local bullet
+        for a shot the server confirmed, create the others, and drop the ones
+        the server no longer has."""
+        if self.physics is None:
+            return
+        seen = set()
+        for state in states:
+            seen.add(state.bullet_id)
+            bullet = self.bullets.get(state.bullet_id)
+            if bullet is None:
+                shooter = players[state.shooter].name if state.shooter < len(players) else None
+                if shooter == self.player.name:
+                    bullet = self.predicted_bullets.pop(state.shot_seq, None)
+                if bullet is None:
+                    bullet = self.spawn_bullet(shooter, state.shot_seq, (state.x, state.y), (state.vx, state.vy))
+                bullet.data.bullet_id = state.bullet_id
+                self.bullets[state.bullet_id] = bullet
+            if bullet.alive:
+                bullet.body.position = (state.x, state.y)
+                bullet.body.velocity = (state.vx, state.vy)
+
+        for bullet_id in [bullet_id for bullet_id in self.bullets if bullet_id not in seen]:
+            self.kill_bullet(self.bullets.pop(bullet_id))
 
     @staticmethod
     def apply_player_state(player: Player, state: PlayerState, local: bool) -> None:
         """Correct a player (and its body) with the server's authoritative state.
 
-        The local player keeps its own input (move direction) and morph, since the
-        client owns those and the server's copy may be one update behind.
+        The local player keeps its own input (move direction, aim) and morph, since
+        the client owns those and the server's copy may be one update behind.
         """
         player.position = pygame.Vector2(state.x, state.y)
         if player.body is not None:
             player.body.velocity = (state.vx, state.vy)
         player.current_speed = state.speed
+        player.hp = state.hp
         if not local:
             player.move_dir = (state.move_x, state.move_y)
             player.morph_type = state.morph_type
+            player.data.aim_angle = state.aim_angle
 
     def apply_prop_state(self, state: PropState) -> None:
         if not 0 <= state.entity_id < len(self.prop_bodies):
@@ -256,6 +373,9 @@ class GameWorld:
         if self.map is not None:
             self.map.draw()
         self.prop_manager.draw()
+        for bullet in self.all_bullets():
+            if bullet.alive:
+                bullet.draw()
 
         for name, player in self.players.items():
             if name != local_player_name:
@@ -337,3 +457,5 @@ class GameWorld:
             self.renderer.detach_camera()
         self.event_manager.unregister_handler(EventType.KEYDOWN, self.handle_keydown)
         self.event_manager.unregister_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
+        self.event_manager.unregister_handler(EventType.MOUSEBUTTONDOWN, self.handle_mouse_down)
+        self.event_manager.unregister_handler(EventType.GUN_SHOT, self.handle_gun_shot)

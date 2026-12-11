@@ -69,10 +69,9 @@ class Game:
         if not isinstance(self.current_menu, WaitingMenu):
             return False  # keep pending until the waiting menu is active
 
-        role = event.get("role")
         network = self.current_menu.transfer_network()
         player_name = self.current_menu.player_name.decode("utf-8", errors="replace")
-        self.change_menu(GameMenu(player_name, role, network))
+        self.change_menu(GameMenu(player_name, network, event.get("roles")))
         return True
 
     def handle_game_ended(self, event: Event) -> bool:

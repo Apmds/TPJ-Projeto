@@ -1,18 +1,24 @@
+import math
 import random
 import logging
+from typing import NamedTuple
+
 import pygame
 
 from common.protocol import Connection, Protocol
-from common.messages import GamePhase, Message, PlayerInputMessage, PlayerRole
+from common.bullet_data import BulletData
+from common.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage, GamePhase
 from common.movement import BASE_SPEED, apply_player_drive
 from common.physics.body import RigidBody
-from common.physics.entities import make_player_body, make_prop_body, set_player_morph
+from common.physics.collider import Layer
+from common.physics.entities import make_bullet_body, make_player_body, make_prop_body, set_player_morph
 from common.physics.map_colliders import build_map_colliders
-from common.physics.materials import PLAYER_RADIUS
+from common.physics.materials import MUZZLE_DISTANCE, PLAYER_RADIUS
 from common.physics.world import PhysicsServer, PhysicsWorld
 from common.player_data import PlayerData
 from common.prop_data import PropData
 from common.prop_types import PROP_TYPES
+from common.rules import can_shoot, is_frozen
 from pathlib import Path
 from common.map_data import MapData
 from common.zones import ZONES
@@ -22,7 +28,14 @@ MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units
 PLACE_TRIES = 200     # attempts to find a free spot for each prop
 SPAWN_TRIES = 100     # attempts to find a free spot for each player
+BULLET_DAMAGE = 1     # hp a bullet takes from the player it hits
+MISS_PENALTY = 1      # hp the shooter loses when their bullet hits a wall or a prop
 TIMER_SEND_INTERVAL = 1.0   # seconds between timer messages to the clients
+
+class ServerBullet(NamedTuple):
+    data: BulletData
+    body: RigidBody
+    shooter: Connection
 
 
 class GameState:
@@ -40,15 +53,16 @@ class GameState:
         self.physics = PhysicsServer(PhysicsWorld())
         self.physics.pre_step.append(self._drive_players)
         self.physics.post_step.append(self._sync_bodies)
+        self.physics.post_step.append(self._update_bullets)
         self.player_bodies: dict[Connection, RigidBody] = {}
         self.prop_bodies: list[RigidBody] = []  # index = prop entity id
+        self.bullets: dict[int, ServerBullet] = {}  # by bullet id
+        self.last_bullet_id = 0
 
         # the phase of the game and when its timer runs out, on the monotonic clock
         self.phase = GamePhase.WAITING_ROOM
         self.phase_timer = Timer()      # time left in the current phase
         self.resend_timer = Timer()     # when to tell the clients the time left again
-        # the role of every player, set at the start of the round
-        self.roles: dict[Connection, PlayerRole] = {}
 
         # the map is loaded once when the server starts
         self.load_map(MapData.from_image(MAP_PATH))
@@ -72,7 +86,6 @@ class GameState:
         body = self.player_bodies.pop(conn, None)
         if body is not None:
             self.physics.world.remove_body(body)
-        self.roles.pop(conn, None)
         return self.players.pop(conn, None)
 
     def unready_all(self) -> None:
@@ -94,22 +107,99 @@ class GameState:
         self.broadcast(Protocol.player_list_update(player_list))
 
     def apply_player_input(self, sender: Connection, message: PlayerInputMessage) -> None:
-        """Take a client's input (move direction, morph). Inputs older than the
-        last one applied (reordered datagrams) are ignored."""
+        """Take a client's input (move direction, morph, aim). Inputs older than the
+        last one applied (reordered datagrams) are ignored.
+
+        A dead player's input is only acknowledged (input_seq), not applied: they
+        can't move, morph or aim.
+        """
         player = self.players[sender]
         if message.input_seq <= player.input_seq:
             return
         player.input_seq = message.input_seq
-        if self.is_frozen(sender):
+        if player.hp <= 0:
+            return
+        if is_frozen(self.phase, player):
             # the seeker waits while the hiders hide, so its movement is ignored
             player.move_x, player.move_y = 0, 0
         else:
             player.move_x, player.move_y = message.move_dir
+        if math.isfinite(message.aim_angle):  # a float32 from the wire can be NaN/inf
+            player.aim_angle = message.aim_angle
         if message.morph_type != player.morph_type:
             player.morph_type = message.morph_type
             body = self.player_bodies.get(sender)
             if body is not None:
                 set_player_morph(body, player.morph_type)
+
+    def spawn_bullet(self, sender: Connection, message: SpawnBulletMessage) -> None:
+        """Shoot for a client: the bullet starts at the server's position of the
+        shooter, at the gun's tip, flying along the client's aim. Ignored if the
+        player has no body or can't shoot."""
+        player = self.players[sender]
+        body = self.player_bodies.get(sender)
+        if body is None or not can_shoot(self.phase, player):
+            return
+        if not math.isfinite(message.aim_angle):  # a float32 from the wire can be NaN/inf
+            return
+
+        direction = pygame.Vector2(math.cos(message.aim_angle), math.sin(message.aim_angle))
+        data = BulletData(player.name, message.shot_seq, self._next_bullet_id())
+        bullet_body = make_bullet_body(body.position + direction * MUZZLE_DISTANCE, direction, owner=data)
+        self.physics.world.add_body(bullet_body)
+        self.bullets[data.bullet_id] = ServerBullet(data, bullet_body, sender)
+
+    def _next_bullet_id(self) -> int:
+        """A free 16 bit bullet id (they wrap around)."""
+        bullet_id = self.last_bullet_id
+        while True:
+            bullet_id = (bullet_id + 1) & 0xFFFF
+            if bullet_id not in self.bullets:
+                self.last_bullet_id = bullet_id
+                return bullet_id
+
+    def remove_bullet(self, bullet_id: int) -> None:
+        bullet = self.bullets.pop(bullet_id, None)
+        if bullet is not None:
+            self.physics.world.remove_body(bullet.body)
+
+    def _update_bullets(self, dt: float) -> None:
+        """After a physics step: a bullet that touched something, or ran out of
+        lifetime, is removed. A player it hits loses BULLET_DAMAGE hp; if it hits
+        a wall or a prop instead, its shooter loses MISS_PENALTY hp.
+
+        A bullet never hits its shooter, and dead players don't stop bullets.
+        A bullet touching several things in one step only hits the first.
+        """
+        for body, other in self.physics.world.trigger_events_for(Layer.BULLET):
+            bullet = self.bullets.get(body.collider.owner.bullet_id)
+            if bullet is None or not bullet.data.alive:
+                continue
+            if other is self.player_bodies.get(bullet.shooter):
+                continue
+            target = other.collider.owner if other.collider.layer & Layer.PLAYER else None
+            if target is not None and target.hp <= 0:
+                continue
+            bullet.data.alive = False
+            if target is not None:
+                self.damage_player(target, BULLET_DAMAGE)
+            elif other.collider.layer & (Layer.MAP | Layer.PROP):
+                shooter = self.players.get(bullet.shooter)  # None if they left
+                if shooter is not None:
+                    self.damage_player(shooter, MISS_PENALTY)
+        for bullet in self.bullets.values():
+            bullet.data.step(dt)
+        for bullet_id in [bullet_id for bullet_id, bullet in self.bullets.items() if not bullet.data.alive]:
+            self.remove_bullet(bullet_id)
+
+    def damage_player(self, player: PlayerData, amount: int) -> None:
+        """Take `amount` hp from `player` (never below 0). Clients see it in the
+        next world state; a client's player dies when its hp reaches 0."""
+        player.hp = max(0, player.hp - amount)
+        logging.debug(f"{player.name} hit, hp {player.hp}")
+        if player.hp == 0:
+            # dead: drop the last input so the drive brakes the body to a stop
+            player.move_x = player.move_y = 0
 
     def simulate(self) -> None:
         """Advance the physics by one fixed step."""
@@ -125,38 +215,45 @@ class GameState:
         for prop, body in zip(self.props, self.prop_bodies):
             prop.x, prop.y = body.position
 
-    def world_state_arrays(self) -> tuple[list[tuple], list[tuple]]:
-        """The players and props elements of a WORLD_STATE message."""
+    def world_state_arrays(self) -> tuple[list[tuple], list[tuple], list[tuple]]:
+        """The players, props and bullets elements of a WORLD_STATE message."""
         players = []
+        player_index = {conn: index for index, conn in enumerate(self.players)}
         for conn, player in self.players.items():
             body = self.player_bodies.get(conn)
             vx, vy = body.velocity if body is not None else (0.0, 0.0)
             players.append((
                 player.name, player.x, player.y, vx, vy, player.speed,
-                player.move_x, player.move_y, player.morph_type,
+                player.move_x, player.move_y, player.morph_type, player.hp, player.aim_angle,
             ))
         props = [
             (prop.entity_id, prop.x, prop.y, body.velocity.x, body.velocity.y)
             for prop, body in zip(self.props, self.prop_bodies)
         ]
-        return players, props
+        bullets = [
+            (
+                bullet_id, player_index.get(bullet.shooter, NO_SHOOTER), bullet.data.shot_seq,
+                bullet.body.position.x, bullet.body.position.y, bullet.body.velocity.x, bullet.body.velocity.y,
+            )
+            for bullet_id, bullet in self.bullets.items()
+        ]
+        return players, props, bullets
 
     def broadcast_world_state(self) -> None:
         """Send every client the whole world, with the last input applied for that client."""
-        players, props = self.world_state_arrays()
+        players, props, bullets = self.world_state_arrays()
         for conn, player in self.players.items():
             Protocol.send_message(
-                conn, Protocol.world_state(self.physics.tick, player.input_seq, players, props)
+                conn, Protocol.world_state(self.physics.tick, player.input_seq, players, props, bullets)
             )
 
     def assign_roles(self) -> None:
         """Pick a random seeker, make everyone else a hider, and send roles to all players."""
         conns = list(self.players)
         seeker = random.choice(conns)
-        self.roles = {
-            conn: PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER for conn in conns
-        }
-        roles = [(self.players[conn].name, role) for conn, role in self.roles.items()]
+        for conn in conns:
+            self.players[conn].role = PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER
+        roles = [(self.players[conn].name, self.players[conn].role) for conn in conns]
         self.broadcast(Protocol.player_role_assign(roles))
 
     def send_map(self) -> None:
@@ -250,24 +347,19 @@ class GameState:
         self.player_bodies[conn] = body
 
     def clear_bodies(self) -> None:
-        """Remove the player and prop bodies (the map colliders stay)."""
+        """Remove the player, prop and bullet bodies (the map colliders stay)."""
+        for bullet_id in list(self.bullets):
+            self.remove_bullet(bullet_id)
         for body in [*self.player_bodies.values(), *self.prop_bodies]:
             self.physics.world.remove_body(body)
         self.player_bodies.clear()
         self.prop_bodies = []
-
-    def is_frozen(self, conn: Connection) -> bool:
-        # during the pregame the seeker waits while the hiders hide
-        return self.phase is GamePhase.PREGAME and self.roles.get(conn) is PlayerRole.SEEKER
 
     def start_phase(self, phase: GamePhase, seconds: float) -> None:
         """Start the timer of a phase and tell the clients right away."""
         self.phase = phase
         self.phase_timer.start(seconds)
         self.send_timer()
-
-    def seconds_left(self) -> float:
-        return max(0.0, self.phase_end - time.monotonic())
 
     def timer_expired(self) -> bool:
         return self.phase_timer.expired

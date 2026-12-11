@@ -4,6 +4,7 @@ from struct import Struct, error as StructError
 
 from common.messages import (
     ARRAY_LENGTH_STRUCT,
+    BULLET_STATE_STRUCT,
     CLIENT_MESSAGE_TYPES,
     DATA_STRUCTS,
     HEADER_STRUCT,
@@ -28,6 +29,7 @@ from common.messages import (
     RegisterMessage,
     RegisterResponse,
     SERVER_MESSAGE_TYPES,
+    SpawnBulletMessage,
     WorldStateMessage,
     array_size,
     has_named_header,
@@ -58,14 +60,19 @@ class Protocol:
         return PlayerRoleAssignMessage(roles)
 
     @staticmethod
-    def player_input(input_seq, move_x, move_y, morph_type, sender) -> PlayerInputMessage:
-        return PlayerInputMessage(input_seq, move_x, move_y, morph_type, sender)
+    def player_input(input_seq, move_x, move_y, morph_type, aim_angle, sender) -> PlayerInputMessage:
+        return PlayerInputMessage(input_seq, move_x, move_y, morph_type, aim_angle, sender)
 
     @staticmethod
-    def world_state(tick, last_input_seq, players, props) -> WorldStateMessage:
-        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type) tuples.
-        `props`: (entity_id, x, y, vx, vy) tuples."""
-        return WorldStateMessage(tick, last_input_seq, players, props)
+    def world_state(tick, last_input_seq, players, props, bullets=()) -> WorldStateMessage:
+        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type, hp, aim_angle) tuples.
+        `props`: (entity_id, x, y, vx, vy) tuples.
+        `bullets`: (bullet_id, shooter index in `players`, shot_seq, x, y, vx, vy) tuples."""
+        return WorldStateMessage(tick, last_input_seq, players, props, bullets)
+
+    @staticmethod
+    def spawn_bullet(shot_seq, aim_angle, sender) -> SpawnBulletMessage:
+        return SpawnBulletMessage(shot_seq, aim_angle, sender)
 
     @staticmethod
     def heartbeat(sender=None) -> HeartbeatMessage:
@@ -160,7 +167,8 @@ class Protocol:
             prefix = Protocol._receive_exact(connection, WORLD_STATE_PREFIX_STRUCT.size)
             players = Protocol._receive_array(connection, PLAYER_STATE_STRUCT)
             props = Protocol._receive_array(connection, PROP_STATE_STRUCT)
-            return WorldStateMessage.from_bytes(header + prefix + players + props)
+            bullets = Protocol._receive_array(connection, BULLET_STATE_STRUCT)
+            return WorldStateMessage.from_bytes(header + prefix + players + props + bullets)
 
         if data_struct is None:
             raise ValueError(f"unsupported message type: {message_type.name}")
@@ -175,8 +183,11 @@ class Protocol:
             (request_id,) = data_struct.unpack(payload)
             return MapLoadResponse(request_id, sender)
         if message_type is MessageType.PLAYER_INPUT:
-            input_seq, move_x, move_y, morph_type = data_struct.unpack(payload)
-            return PlayerInputMessage(input_seq, move_x, move_y, morph_type, sender)
+            input_seq, move_x, move_y, morph_type, aim_angle = data_struct.unpack(payload)
+            return PlayerInputMessage(input_seq, move_x, move_y, morph_type, aim_angle, sender)
+        if message_type is MessageType.SPAWN_BULLET:
+            shot_seq, aim_angle = data_struct.unpack(payload)
+            return SpawnBulletMessage(shot_seq, aim_angle, sender)
         if message_type is MessageType.HEARTBEAT:
             return HeartbeatMessage(sender)
         if message_type is MessageType.LEAVE_GAME:
