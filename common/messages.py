@@ -17,6 +17,7 @@ class MessageType(IntEnum):
     WORLD_STATE = 11
     SPAWN_BULLET = 12
     TIMER_UPDATE = 13
+    ROUND_RESULT = 14
 
 HEADER_STRUCT = Struct("<B") # Server -> client: message type
 CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player name
@@ -48,6 +49,7 @@ DATA_STRUCTS = {
     MessageType.READY_STATE: Struct("<?"),
     MessageType.MAP_LOAD_RESPONSE: Struct("<H"),
     MessageType.TIMER_UPDATE: Struct("<Bf"), # game phase, seconds left in it
+    MessageType.ROUND_RESULT: Struct("<B"), # winning player role
 }
 
 # Messages only ever sent by clients (always carry the client header).
@@ -68,6 +70,7 @@ SERVER_MESSAGE_TYPES = frozenset({
     MessageType.MAP_LOAD,
     MessageType.WORLD_STATE,
     MessageType.TIMER_UPDATE,
+    MessageType.ROUND_RESULT,
 })
 
 # HEARTBEAT is sent in both directions: with the client header when a client
@@ -413,6 +416,15 @@ class TimerUpdateMessage(Message):
         super().__init__(data, data_struct)
         self.phase = GamePhase(phase)
         self.seconds_left = seconds_left
+
+class RoundResultMessage(Message):
+    """Message sent by the server with the role that won the round."""
+
+    def __init__(self, winning_role):
+        data_struct = DATA_STRUCTS[MessageType.ROUND_RESULT]
+        data = HEADER_STRUCT.pack(MessageType.ROUND_RESULT) + data_struct.pack(winning_role)
+        super().__init__(data, data_struct)
+        self.winning_role = PlayerRole(winning_role)
 
 class HeartbeatMessage(Message):
     """Message used to check that the other endpoint is still available."""

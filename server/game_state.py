@@ -333,6 +333,7 @@ class GameState:
             self.physics.world.remove_body(old_body)
 
         player = self.players[conn]
+        player.reset_for_round()
         body = make_player_body((player.x, player.y), owner=player)
         set_player_morph(body, player.morph_type)
         for _ in range(SPAWN_TRIES):

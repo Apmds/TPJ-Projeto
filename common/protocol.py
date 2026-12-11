@@ -28,6 +28,7 @@ from common.messages import (
     ReadyStateMessage,
     RegisterMessage,
     RegisterResponse,
+    RoundResultMessage,
     SERVER_MESSAGE_TYPES,
     SpawnBulletMessage,
     WorldStateMessage,
@@ -93,6 +94,10 @@ class Protocol:
     @staticmethod
     def timer_update(phase, seconds_left) -> TimerUpdateMessage:
         return TimerUpdateMessage(phase, seconds_left)
+
+    @staticmethod
+    def round_result(winning_role) -> RoundResultMessage:
+        return RoundResultMessage(winning_role)
 
     @staticmethod
     def send_message(connection, message: Message) -> None:
@@ -195,6 +200,9 @@ class Protocol:
         if message_type is MessageType.TIMER_UPDATE:
             phase, seconds_left = data_struct.unpack(payload)
             return TimerUpdateMessage(phase, seconds_left)
+        if message_type is MessageType.ROUND_RESULT:
+            (winning_role,) = data_struct.unpack(payload)
+            return RoundResultMessage(winning_role)
         return Message(header + payload, data_struct, sender is not None)
 
     @staticmethod

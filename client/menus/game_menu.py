@@ -51,7 +51,10 @@ class GameMenu(Menu):
             return
 
         if self.world.phase is GamePhase.WAITING_ROOM:
-            self.event_manager.post(Event(EventType.GAME_ENDED))
+            self.event_manager.post(Event(
+                EventType.GAME_ENDED,
+                {"winning_role": self.world.winning_role},
+            ))
 
     def handle_gun_shot(self, event: Event) -> bool:
         """Tell the server about our shot. Not consumed: the world still spawns

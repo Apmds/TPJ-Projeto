@@ -3,6 +3,8 @@ from common.movement import BASE_SPEED
 from common.prop_types import PropTypeId
 
 class PlayerData:
+    MAX_HP = 3
+
     def __init__(
         self,
         name,
@@ -13,7 +15,7 @@ class PlayerData:
         speed=BASE_SPEED,
         move_x=0,
         move_y=0,
-        hp=3,
+        hp=MAX_HP,
         aim_angle=0.0,
         role=PlayerRole.HIDER,
     ):
@@ -33,3 +35,11 @@ class PlayerData:
     @property
     def morphed(self) -> bool:
         return self.morph_type != PropTypeId.NONE
+
+    def reset_for_round(self) -> None:
+        """Restore all state that is owned by a round."""
+        self.hp = self.MAX_HP
+        self.morph_type = PropTypeId.NONE
+        self.speed = BASE_SPEED
+        self.move_x = self.move_y = 0
+        self.aim_angle = 0.0

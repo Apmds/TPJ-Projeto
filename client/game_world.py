@@ -55,6 +55,7 @@ class GameWorld:
         # the world is created when the pregame starts, so that is the first phase
         self.phase = GamePhase.PREGAME
         self.timer = Timer()
+        self.winning_role: PlayerRole | None = None
         self.map = None     # built when the server sends the map
         # Local copy of the server's physics, built with the map. It predicts
         # every player and prop between server updates.
@@ -216,6 +217,10 @@ class GameWorld:
         if message.message_type is MessageType.TIMER_UPDATE:
             self.phase = message.phase
             self.timer.start(message.seconds_left)
+            return True
+
+        if message.message_type is MessageType.ROUND_RESULT:
+            self.winning_role = message.winning_role
             return True
 
         return False
