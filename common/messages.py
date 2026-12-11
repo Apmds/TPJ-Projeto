@@ -234,7 +234,7 @@ class PlayerRoleAssignMessage(Message):
         )
         super().__init__(data, None)
         self.roles = {
-            name.rstrip(bytes(1)).decode("utf-8", errors="replace"): role
+            name.rstrip(bytes(1)).decode("utf-8", errors="replace"): PlayerRole(role)
             for name, role in encoded_roles
         }
 

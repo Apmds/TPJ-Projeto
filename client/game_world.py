@@ -6,6 +6,7 @@ import pygame
 
 from common.bullet_data import BulletData
 from common.messages import BulletState, GamePhase, Message, MessageType, PlayerRole, PlayerState, PropState
+from common.rules import can_shoot, is_frozen
 from common.prop_data import PropData
 from client.camera import Camera
 from client.debug_overlay import DebugOverlay
@@ -46,10 +47,10 @@ VELOCITY_LINE_TIME = 0.15
 PREDICTED_BULLET_TIMEOUT = 0.5
 
 class GameWorld:
-    def __init__(self, player_name: str = "Player", seekers=(), role=None):
-        """`seekers`: names of the players that carry a gun (local or remote)."""
-        self.seekers = set(seekers)
-        self.role = role
+    def __init__(self, player_name: str = "Player", roles=None):
+        """`roles`: every player's PlayerRole by name (from the role assign
+        message); players missing from it are hiders. Seekers carry a gun."""
+        self.roles = dict(roles or {})
         # the phase and the time left, sent by the server
         # the world is created when the pregame starts, so that is the first phase
         self.phase = GamePhase.PREGAME
@@ -68,8 +69,7 @@ class GameWorld:
             player_name,
         )
         self.players: dict[str, Player] = {}
-        if player_name in self.seekers:
-            self.player.gun = Gun(self.player)
+        self._apply_role(self.player)
         # Bullets the server sent, by bullet id. They stay here after dying
         # locally (hit something) until the server drops them, so a world state
         # that still has them doesn't bring them back.
@@ -95,9 +95,13 @@ class GameWorld:
         self.debug_overlay.add_section("Physics", self.debug_physics_lines)
         self.debug_overlay.add_section("Players", self.debug_player_lines)
 
+    def _apply_role(self, player: Player) -> None:
+        player.data.role = self.roles.get(player.name, PlayerRole.HIDER)
+        if player.role is PlayerRole.SEEKER:
+            player.gun = Gun(player)
+
     def is_frozen(self) -> bool:
-        # during the pregame the seeker waits while the hiders hide
-        return self.phase is GamePhase.PREGAME and self.role == PlayerRole.SEEKER
+        return is_frozen(self.phase, self.player.data)
     
     def get_nearest_prop(self) -> Prop | None:
         return self.prop_manager.find_nearest(self.player.position)
@@ -117,7 +121,10 @@ class GameWorld:
             return False
         if EventManager.get_instance().keyboard_captured:
             return False
-        return self.player.gun.shoot()
+        if not can_shoot(self.phase, self.player.data):
+            return False
+        self.player.gun.shoot()
+        return True
 
     def handle_gun_shot(self, event: Event) -> bool:
         """Spawn our bullet right away; the server's copy replaces it when it
@@ -218,8 +225,7 @@ class GameWorld:
         player = self.players.get(name)
         if player is None:
             player = self.players[name] = Player(name=name)
-            if name in self.seekers:
-                player.gun = Gun(player)
+            self._apply_role(player)
             if self.physics is not None:
                 self._add_player_body(player)
         return player

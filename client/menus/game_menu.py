@@ -8,20 +8,17 @@ from .menu import Menu
 from client.ui.button import Button
 from client.ui.text_box import TextBox
 import pygame
-import math
 
-from common.messages import GamePhase, PlayerRole
+from common.messages import GamePhase
 
 class GameMenu(Menu):
-    def __init__(self, player_name="Player", role=None, network=None, roles=None):
+    def __init__(self, player_name="Player", network=None, roles=None):
         """`roles`: every player's PlayerRole by name, from the role assign message."""
         self.renderer = Renderer.get_instance()
         self.title_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.event_manager = EventManager.get_instance()
-        self.role = role
-        seekers = {name for name, player_role in (roles or {}).items() if player_role == PlayerRole.SEEKER}
-        self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), seekers, role)
+        self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), roles)
         self.network = network if network is not None else NetworkClient(self.player_name)
         # runs before the GameWorld's handler, which spawns the local bullet
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot, priority=10)
@@ -33,11 +30,7 @@ class GameMenu(Menu):
     def draw(self):
         self.renderer.draw_text(self.title_font, "This is the game", (1280/2, 720/2), pygame.Color(255, 0, 0), ui=True)
 
-        try:
-            role_name = PlayerRole(self.role).name.title()
-        except (TypeError, ValueError):
-            role_name = str(self.role)
-        self.renderer.draw_text(self.title_font, f"Role: {role_name}", (1280/2 - 50, 100), pygame.Color(255, 255, 255), ui=True)
+        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (1280/2 - 50, 100), pygame.Color(255, 255, 255), ui=True)
 
         self.world.draw(self.player_name.decode("utf-8"))
 
@@ -89,12 +82,13 @@ class GameMenu(Menu):
         self.world.close()
         self.leave()
 
+    @property
+    def role_name(self) -> str:
+        return self.world.player.role.name.title()
+
     def timer_text(self) -> str:
         seconds = math.ceil(self.world.timer.seconds_left)
-        try:
-            role = PlayerRole(self.role).name.title()
-        except (TypeError, ValueError):
-            role = "Unknown"
+        role = self.role_name
         if self.world.phase is GamePhase.PREGAME:
             action = "wait" if self.world.is_frozen() else "hide!"
             return f"You are the {role}: {action} {seconds}"

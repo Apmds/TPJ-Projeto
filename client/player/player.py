@@ -10,6 +10,7 @@ from common.fsm import FSM, State, Transition
 from common.movement import ACCELERATION, BASE_SPEED, MAX_SPEED
 from common.physics.body import RigidBody
 from common.physics.entities import set_player_morph
+from common.messages import PlayerRole
 from common.player_data import PlayerData
 from common.prop_types import PropTypeId, get_prop_type
 
@@ -132,6 +133,10 @@ class Player:
         self._data.hp = hp
         if hp <= 0:
             self.kill()
+
+    @property
+    def role(self) -> PlayerRole:
+        return self._data.role
 
     @property
     def name(self) -> str:

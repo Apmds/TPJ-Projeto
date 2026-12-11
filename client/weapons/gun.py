@@ -54,7 +54,7 @@ class Gun:
         self.owner.data.aim_angle = math.atan2(direction.y, direction.x)
 
     @property
-    def usable(self) -> bool:
+    def visible(self) -> bool:
         """A dead or morphed player has no gun out."""
         return not self.owner.is_dead and not self.owner.morphed
 
@@ -78,10 +78,8 @@ class Gun:
         """Where bullets come out: the tip of the barrel."""
         return self.owner.position + self.direction * MUZZLE_DISTANCE
 
-    def shoot(self) -> bool:
-        """Fire along the current direction. Returns False if the gun can't be used."""
-        if not self.usable:
-            return False
+    def shoot(self) -> None:
+        """Fire along the current direction."""
         self.shot_seq = (self.shot_seq + 1) & 0xFFFF
         EventManager.get_instance().post(Event(EventType.GUN_SHOT, {
             "shooter": self.owner.name,
@@ -89,10 +87,9 @@ class Gun:
             "position": self.muzzle,
             "direction": Vector2(self.direction),
         }))
-        return True
 
     def draw(self) -> None:
-        if not self.usable:
+        if not self.visible:
             return
         image = self.image
         if self.direction.x < 0:

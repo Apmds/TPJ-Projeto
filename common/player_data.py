@@ -1,3 +1,4 @@
+from common.messages import PlayerRole
 from common.movement import BASE_SPEED
 from common.prop_types import PropTypeId
 
@@ -14,6 +15,7 @@ class PlayerData:
         move_y=0,
         hp=3,
         aim_angle=0.0,
+        role=PlayerRole.HIDER,
     ):
         self.name = name
         self.x = x
@@ -26,6 +28,7 @@ class PlayerData:
         self.input_seq = 0  # sequence number of the last input applied (server side)
         self.hp = hp  # Hit points left
         self.aim_angle = aim_angle  # Gun direction in radians: atan2(dy, dx) in world coords (y down)
+        self.role = role  # PlayerRole for the current round, set when the server assigns roles
 
     @property
     def morphed(self) -> bool:
