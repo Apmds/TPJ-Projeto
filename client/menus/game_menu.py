@@ -8,8 +8,9 @@ from .menu import Menu
 from client.ui.button import Button
 from client.ui.text_box import TextBox
 import pygame
+import math
 
-from common.messages import PlayerRole
+from common.messages import GamePhase, PlayerRole
 
 class GameMenu(Menu):
     def __init__(self, player_name="Player", role=None, network=None, roles=None):
@@ -20,7 +21,7 @@ class GameMenu(Menu):
         self.event_manager = EventManager.get_instance()
         self.role = role
         seekers = {name for name, player_role in (roles or {}).items() if player_role == PlayerRole.SEEKER}
-        self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), seekers)
+        self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), seekers, role)
         self.network = network if network is not None else NetworkClient(self.player_name)
         # runs before the GameWorld's handler, which spawns the local bullet
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot, priority=10)
@@ -43,6 +44,8 @@ class GameMenu(Menu):
         for button in self.buttons:
             button.draw()
 
+        self.renderer.draw_text(self.title_font, self.timer_text(), (1280/2, 50), pygame.Color(255, 255, 255), ui=True)
+
     def update(self):
         for button in self.buttons:
             button.update()
@@ -52,6 +55,10 @@ class GameMenu(Menu):
             self.network.update(self.world.player)
         except ConnectionError:
             self.connection_failed()
+            return
+
+        if self.world.phase is GamePhase.WAITING_ROOM:
+            self.event_manager.post(Event(EventType.GAME_ENDED))
 
     def handle_gun_shot(self, event: Event) -> bool:
         """Tell the server about our shot. Not consumed: the world still spawns
@@ -61,10 +68,17 @@ class GameMenu(Menu):
         return False
 
     def disconnect(self) -> None:
-        self.network.disconnect()
+        if self.network is not None:
+            self.network.disconnect()
 
     def leave(self) -> None:
-        self.network.leave()
+        if self.network is not None:
+            self.network.leave()
+
+    def transfer_network(self):
+        network = self.network
+        self.network = None
+        return network
 
     def connection_failed(self) -> None:
         self.disconnect()
@@ -74,3 +88,16 @@ class GameMenu(Menu):
         self.event_manager.unregister_handler(EventType.GUN_SHOT, self.handle_gun_shot)
         self.world.close()
         self.leave()
+
+    def timer_text(self) -> str:
+        seconds = math.ceil(self.world.timer.seconds_left)
+        try:
+            role = PlayerRole(self.role).name.title()
+        except (TypeError, ValueError):
+            role = "Unknown"
+        if self.world.phase is GamePhase.PREGAME:
+            action = "wait" if self.world.is_frozen() else "hide!"
+            return f"You are the {role}: {action} {seconds}"
+        if self.world.phase is GamePhase.GAMEPLAY:
+            return f"{role}: time left {seconds // 60}:{seconds % 60:02d}"
+        return "Round over"

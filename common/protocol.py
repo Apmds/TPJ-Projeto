@@ -33,6 +33,7 @@ from common.messages import (
     WorldStateMessage,
     array_size,
     has_named_header,
+    TimerUpdateMessage,
 )
 
 class Protocol:
@@ -88,6 +89,10 @@ class Protocol:
     @staticmethod
     def map_load_response(request_id, sender: bytes) -> MapLoadResponse:
         return MapLoadResponse(request_id, sender)
+
+    @staticmethod
+    def timer_update(phase, seconds_left) -> TimerUpdateMessage:
+        return TimerUpdateMessage(phase, seconds_left)
 
     @staticmethod
     def send_message(connection, message: Message) -> None:
@@ -187,6 +192,9 @@ class Protocol:
             return HeartbeatMessage(sender)
         if message_type is MessageType.LEAVE_GAME:
             return LeaveGameMessage(sender)
+        if message_type is MessageType.TIMER_UPDATE:
+            phase, seconds_left = data_struct.unpack(payload)
+            return TimerUpdateMessage(phase, seconds_left)
         return Message(header + payload, data_struct, sender is not None)
 
     @staticmethod

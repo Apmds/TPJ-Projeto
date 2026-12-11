@@ -16,6 +16,7 @@ class MessageType(IntEnum):
     MAP_LOAD_RESPONSE = 10
     WORLD_STATE = 11
     SPAWN_BULLET = 12
+    TIMER_UPDATE = 13
 
 HEADER_STRUCT = Struct("<B") # Server -> client: message type
 CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player name
@@ -46,6 +47,7 @@ DATA_STRUCTS = {
     MessageType.LEAVE_GAME: Struct("<"),
     MessageType.READY_STATE: Struct("<?"),
     MessageType.MAP_LOAD_RESPONSE: Struct("<H"),
+    MessageType.TIMER_UPDATE: Struct("<Bf"), # game phase, seconds left in it
 }
 
 # Messages only ever sent by clients (always carry the client header).
@@ -65,6 +67,7 @@ SERVER_MESSAGE_TYPES = frozenset({
     MessageType.PLAYER_ROLE_ASSIGN,
     MessageType.MAP_LOAD,
     MessageType.WORLD_STATE,
+    MessageType.TIMER_UPDATE,
 })
 
 # HEARTBEAT is sent in both directions: with the client header when a client
@@ -213,6 +216,11 @@ class RegisterResponse(Message):
 class PlayerRole(IntEnum):
     HIDER = 0
     SEEKER = 1
+
+class GamePhase(IntEnum):
+    WAITING_ROOM = 0
+    PREGAME = 1
+    GAMEPLAY = 2
 
 class PlayerRoleAssignMessage(Message):
     """Message sent by the server to assign roles to all players."""
@@ -395,6 +403,16 @@ class WorldStateMessage(Message):
         check_message_end(data, end)
         return cls(tick, last_input_seq, players, props, bullets)
 
+class TimerUpdateMessage(Message):
+    """Message sent by the server with the phase of the game and the seconds left in it.
+    It is sent when the phase changes and then once per second, so a lost message fixes itself."""
+
+    def __init__(self, phase, seconds_left):
+        data_struct = DATA_STRUCTS[MessageType.TIMER_UPDATE]
+        data = HEADER_STRUCT.pack(MessageType.TIMER_UPDATE) + data_struct.pack(phase, seconds_left)
+        super().__init__(data, data_struct)
+        self.phase = GamePhase(phase)
+        self.seconds_left = seconds_left
 
 class HeartbeatMessage(Message):
     """Message used to check that the other endpoint is still available."""

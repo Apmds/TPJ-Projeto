@@ -18,6 +18,7 @@ class Game:
             EventType.CONNECTION_FAILED, self.handle_connection_failed
         )
         self.event_manager.register_handler(EventType.GAME_STARTED, self.handle_game_started)
+        self.event_manager.register_handler(EventType.GAME_ENDED, self.handle_game_ended)
 
         self.debug_overlay = DebugOverlay.get_instance()
         self.debug_overlay.add_section("Game", self.debug_lines)
@@ -72,6 +73,15 @@ class Game:
         network = self.current_menu.transfer_network()
         player_name = self.current_menu.player_name.decode("utf-8", errors="replace")
         self.change_menu(GameMenu(player_name, role, network, event.get("roles")))
+        return True
+
+    def handle_game_ended(self, event: Event) -> bool:
+        if not isinstance(self.current_menu, GameMenu):
+            return False
+
+        network = self.current_menu.transfer_network()
+        player_name = self.current_menu.player_name.decode("utf-8", errors="replace")
+        self.change_menu(WaitingMenu(player_name, network))
         return True
 
     def handle_button_click(self, event: Event) -> bool:

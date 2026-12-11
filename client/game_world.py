@@ -5,7 +5,7 @@ from pathlib import Path
 import pygame
 
 from common.bullet_data import BulletData
-from common.messages import BulletState, Message, MessageType, PlayerState, PropState
+from common.messages import BulletState, GamePhase, Message, MessageType, PlayerRole, PlayerState, PropState
 from common.prop_data import PropData
 from client.camera import Camera
 from client.debug_overlay import DebugOverlay
@@ -26,6 +26,7 @@ from common.physics.entities import make_player_body, make_prop_body
 from common.physics.map_colliders import build_map_colliders
 from common.physics.shapes import Circle
 from common.physics.world import PhysicsServer, PhysicsWorld
+from common.timer import Timer
 
 
 TILESET_PATH = Path(__file__).resolve().parent / "assets" / "tileset" / "tileset.png"
@@ -45,9 +46,14 @@ VELOCITY_LINE_TIME = 0.15
 PREDICTED_BULLET_TIMEOUT = 0.5
 
 class GameWorld:
-    def __init__(self, player_name: str = "Player", seekers=()):
+    def __init__(self, player_name: str = "Player", seekers=(), role=None):
         """`seekers`: names of the players that carry a gun (local or remote)."""
         self.seekers = set(seekers)
+        self.role = role
+        # the phase and the time left, sent by the server
+        # the world is created when the pregame starts, so that is the first phase
+        self.phase = GamePhase.PREGAME
+        self.timer = Timer()
         self.map = None     # built when the server sends the map
         # Local copy of the server's physics, built with the map. It predicts
         # every player and prop between server updates.
@@ -89,6 +95,10 @@ class GameWorld:
         self.debug_overlay.add_section("Physics", self.debug_physics_lines)
         self.debug_overlay.add_section("Players", self.debug_player_lines)
 
+    def is_frozen(self) -> bool:
+        # during the pregame the seeker waits while the hiders hide
+        return self.phase is GamePhase.PREGAME and self.role == PlayerRole.SEEKER
+    
     def get_nearest_prop(self) -> Prop | None:
         return self.prop_manager.find_nearest(self.player.position)
 
@@ -145,7 +155,11 @@ class GameWorld:
             self.player.toggle_morph(prop)
 
     def update(self, dt: float) -> None:
-        self.controller.update()
+        if self.is_frozen():
+            # the seeker waits while the hiders hide, so its keys are ignored
+            self.player.move_dir = (0, 0)
+        else:
+            self.controller.update()
         if self.physics is not None:
             self.physics.update(dt)
         self.player.update(dt)
@@ -190,6 +204,11 @@ class GameWorld:
 
         if message.message_type is MessageType.WORLD_STATE:
             self.apply_world_state(message)
+            return True
+
+        if message.message_type is MessageType.TIMER_UPDATE:
+            self.phase = message.phase
+            self.timer.start(message.seconds_left)
             return True
 
         return False

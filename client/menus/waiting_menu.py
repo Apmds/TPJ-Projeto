@@ -9,13 +9,13 @@ from client.ui.button import Button
 
 
 class WaitingMenu(Menu):
-    def __init__(self, player_name="Player"):
+    def __init__(self, player_name="Player", network=None):
         self.renderer = Renderer.get_instance()
         self.title_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.players: dict[str, bool] = {}
         self.event_manager = EventManager.get_instance()
-        self.network = NetworkClient(self.player_name)
+        self.network = network if network is not None else NetworkClient(self.player_name)
         self.event_manager.register_handler(
             EventType.MESSAGE_RECEIVED, self.handle_message_event, priority=10
         )

@@ -1,4 +1,5 @@
 import math
+import time
 import random
 import logging
 from typing import NamedTuple
@@ -7,7 +8,7 @@ import pygame
 
 from common.protocol import Connection, Protocol
 from common.bullet_data import BulletData
-from common.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage
+from common.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage, GamePhase
 from common.movement import BASE_SPEED, apply_player_drive
 from common.physics.body import RigidBody
 from common.physics.collider import Layer
@@ -21,6 +22,7 @@ from common.prop_types import PROP_TYPES
 from pathlib import Path
 from common.map_data import MapData
 from common.zones import ZONES
+from common.timer import Timer
 
 MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units
@@ -28,7 +30,7 @@ PLACE_TRIES = 200     # attempts to find a free spot for each prop
 SPAWN_TRIES = 100     # attempts to find a free spot for each player
 BULLET_DAMAGE = 1     # hp a bullet takes from the player it hits
 MISS_PENALTY = 1      # hp the shooter loses when their bullet hits a wall or a prop
-
+TIMER_SEND_INTERVAL = 1.0   # seconds between timer messages to the clients
 
 class ServerBullet(NamedTuple):
     data: BulletData
@@ -58,6 +60,13 @@ class GameState:
         self.bullets: dict[int, ServerBullet] = {}  # by bullet id
         self.last_bullet_id = 0
 
+        # the phase of the game and when its timer runs out, on the monotonic clock
+        self.phase = GamePhase.WAITING_ROOM
+        self.phase_timer = Timer()      # time left in the current phase
+        self.resend_timer = Timer()     # when to tell the clients the time left again
+        # the role of every player, set at the start of the round
+        self.roles: dict[Connection, PlayerRole] = {}
+
         # the map is loaded once when the server starts
         self.load_map(MapData.from_image(MAP_PATH))
 
@@ -81,6 +90,7 @@ class GameState:
         body = self.player_bodies.pop(conn, None)
         if body is not None:
             self.physics.world.remove_body(body)
+        self.roles.pop(conn, None)
         return self.players.pop(conn, None)
 
     def unready_all(self) -> None:
@@ -114,7 +124,11 @@ class GameState:
         player.input_seq = message.input_seq
         if player.hp <= 0:
             return
-        player.move_x, player.move_y = message.move_dir
+        if self.is_frozen(sender):
+            # the seeker waits while the hiders hide, so its movement is ignored
+            player.move_x, player.move_y = 0, 0
+        else:
+            player.move_x, player.move_y = message.move_dir
         if math.isfinite(message.aim_angle):  # a float32 from the wire can be NaN/inf
             player.aim_angle = message.aim_angle
         if message.morph_type != player.morph_type:
@@ -243,10 +257,10 @@ class GameState:
         conns = list(self.players)
         seeker = random.choice(conns)
         self.seekers = {seeker}
-        roles = [
-            (self.players[conn].name, PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER)
-            for conn in conns
-        ]
+        self.roles = {
+            conn: PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER for conn in conns
+        }
+        roles = [(self.players[conn].name, role) for conn, role in self.roles.items()]
         self.broadcast(Protocol.player_role_assign(roles))
 
     def send_map(self) -> None:
@@ -347,3 +361,28 @@ class GameState:
             self.physics.world.remove_body(body)
         self.player_bodies.clear()
         self.prop_bodies = []
+
+    def is_frozen(self, conn: Connection) -> bool:
+        # during the pregame the seeker waits while the hiders hide
+        return self.phase is GamePhase.PREGAME and self.roles.get(conn) is PlayerRole.SEEKER
+
+    def start_phase(self, phase: GamePhase, seconds: float) -> None:
+        """Start the timer of a phase and tell the clients right away."""
+        self.phase = phase
+        self.phase_timer.start(seconds)
+        self.send_timer()
+
+    def seconds_left(self) -> float:
+        return max(0.0, self.phase_end - time.monotonic())
+
+    def timer_expired(self) -> bool:
+        return self.phase_timer.expired
+
+    def send_timer(self) -> None:
+        self.resend_timer.start(TIMER_SEND_INTERVAL)
+        self.broadcast(Protocol.timer_update(self.phase, self.phase_timer.seconds_left))
+
+    def update_timer(self) -> None:
+        # send the time left once per second, a lost message is fixed by the next one
+        if self.resend_timer.expired:
+            self.send_timer()

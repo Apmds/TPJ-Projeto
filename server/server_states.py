@@ -1,9 +1,12 @@
 import logging
 
 from common.fsm import State, Transition
-from common.messages import MessageType, RegisterResponseCode
+from common.messages import GamePhase, MessageType, RegisterResponseCode
 from common.prop_types import PROP_TYPES, PropTypeId
 from common.protocol import Connection, Protocol
+
+PREGAME_SECONDS = 10
+ROUND_SECONDS = 20
 
 # Server states:
 # Waiting room(lets players enter) -(all ready)->
@@ -101,6 +104,13 @@ class WaitingRoomState(ServerState):
     def player_left(self, server, player) -> None:
         server.game.unready_all()
 
+    def enter(self, server):
+        super().enter(server)
+        # everyone has to press ready again, and the clients are told the round is over
+        server.game.unready_all()
+        server.game.send_player_list()
+        server.game.start_phase(GamePhase.WAITING_ROOM, 0)
+
 class PreGameState(ServerState):
     def __init__(self):
         super().__init__("pregame")
@@ -110,11 +120,14 @@ class PreGameState(ServerState):
         server.game.new_round()     # new props and map id
         server.game.assign_roles()
         server.game.send_map()
+        server.game.start_phase(GamePhase.PREGAME, PREGAME_SECONDS)
 
     def update(self, server):
-        # TODO: pregame timer; set server.event = "pregame_timer_ends" when it ends.
         server.game.simulate()
         server.game.broadcast_world_state()
+        server.game.update_timer()
+        if server.game.timer_expired():
+            server.event = "pregame_timer_ends"
 
 class GameplayState(ServerState):
     def __init__(self):
@@ -127,11 +140,18 @@ class GameplayState(ServerState):
                 server.game.spawn_bullet(conn, message)
             return None
         return super().handle_message(server, conn, message)
+    
+    def enter(self, server):
+        super().enter(server)
+        server.game.start_phase(GamePhase.GAMEPLAY, ROUND_SECONDS)
 
     def update(self, server):
-        # TODO: round timer and win conditions ("round_timer_ends", "seekers_win", "hiders_win").
+        # TODO: win conditions ("seekers_win", "hiders_win")
         server.game.simulate()
         server.game.broadcast_world_state()
+        server.game.update_timer()
+        if server.game.timer_expired():
+            server.event = "round_timer_ends"
 
     def exit(self, server):
         # back to the waiting room: no bodies until the next round
