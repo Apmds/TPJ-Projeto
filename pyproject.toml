@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "projeto-tpj"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["pygame-ce>=2.5"]
+
+# Install once per venv, from the project root:
+#     pip install -e .
+# That makes `client`, `common` and `server` importable from anywhere, so no
+# PYTHONPATH is needed. Code edits apply right away; reinstall only if this
+# file changes.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["client*", "common*", "server*"]
+namespaces = true
