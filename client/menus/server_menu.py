@@ -12,7 +12,7 @@ class ServerMenu(Menu):
     DEFAULT_HOST = "127.0.0.1"
     DEFAULT_PORT = 50007
 
-    def __init__(self, default_player_name=""):
+    def __init__(self):
         super().__init__()
         self.title_font = Font(size=45)
         self.error_font = Font(size=30)
@@ -31,8 +31,8 @@ class ServerMenu(Menu):
             placeholder="Player name",
             max_length=16,
         )
-        self.name_box.text = default_player_name
-        self.name_box.cursor_position = len(default_player_name)
+        self.name_box.text = ""
+        self.name_box.cursor_position = len("")
 
         self.ip_box = TextBox(
             pygame.Vector2((display_width - text_box_width) / 2, 220),

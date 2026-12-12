@@ -7,10 +7,10 @@ from client.event_manager import Event, EventManager, EventType
 from client.renderer import Renderer
 
 class Game:
-    def __init__(self, player_name=""):
+    def __init__(self):
         self.renderer = Renderer.get_instance()
         self.renderer.init_display((1280, 720))
-        self.player_name = player_name
+        self.player_name = ""
         self.running = False
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.QUIT, self.handle_quit)
@@ -96,7 +96,7 @@ class Game:
         if button.text == "Quit":
             self.running = False
         if button.text == "Play":
-            self.change_menu(ServerMenu(self.player_name))
+            self.change_menu(ServerMenu())
         if isinstance(self.current_menu, ServerMenu):
             connection = self.current_menu.get_connection(button)
             if connection is not None:
