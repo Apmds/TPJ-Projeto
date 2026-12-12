@@ -85,7 +85,7 @@ class TextBox:
 
     def draw(self) -> None:
         background_color = pygame.Color(35, 35, 35)
-        border_color = pygame.Color(0, 255, 0) if self.focused else pygame.Color(100, 100, 100)
+        border_color = pygame.Color(255, 255, 255) if self.focused else pygame.Color(100, 100, 100)
         self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
         self.renderer.draw_rect(border_color, self.rect.topleft, self.rect.size, width=2, ui=True)
 

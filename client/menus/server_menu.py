@@ -2,7 +2,7 @@ import ipaddress
 
 import pygame
 
-from client.renderer import Font, Renderer
+from client.renderer import Font
 from client.ui.button import Button
 from client.ui.text_box import TextBox
 from .menu import Menu
@@ -13,8 +13,9 @@ class ServerMenu(Menu):
     DEFAULT_PORT = 50007
 
     def __init__(self, default_player_name=""):
-        self.renderer = Renderer.get_instance()
-        self.title_font = Font(size=30)
+        super().__init__()
+        self.title_font = Font(size=45)
+        self.error_font = Font(size=30)
         self.error_message = ""
         display_width = self.renderer.display.width
         display_height = self.renderer.display.height
@@ -84,11 +85,12 @@ class ServerMenu(Menu):
         return host, self.DEFAULT_PORT, player_name
 
     def draw(self):
+        self.draw_background()
         self.renderer.draw_text(
             self.title_font,
             "Join server",
             (self.renderer.display.width / 2, 60),
-            pygame.Color(255, 0, 0),
+            pygame.Color(255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -98,7 +100,7 @@ class ServerMenu(Menu):
 
         if self.error_message:
             self.renderer.draw_text(
-                self.title_font,
+                self.error_font,
                 self.error_message,
                 (self.renderer.display.width / 2, 285),
                 pygame.Color(255, 80, 80),

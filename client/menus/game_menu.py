@@ -4,6 +4,7 @@ from client.event_manager import Event, EventManager, EventType
 from client.game_world import GameWorld
 from client.network_client import NetworkClient
 from client.renderer import Font, Renderer
+from client.resource_loader import ImageResource, ResourceLoader
 from .menu import Menu
 from client.ui.button import Button
 from client.ui.text_box import TextBox
@@ -16,6 +17,16 @@ class GameMenu(Menu):
         """`roles`: every player's PlayerRole by name, from the role assign message."""
         self.renderer = Renderer.get_instance()
         self.title_font = Font(size=30)
+        self.hud_font = Font(size=34)
+        resource_loader = ResourceLoader.get_instance()
+        self.timer_panel = resource_loader.get(
+            "buttons/button_400x60.png",
+            ImageResource,
+        ).surface
+        self.hp_panel = resource_loader.get(
+            "buttons/button_85x45.png",
+            ImageResource,
+        ).surface
         self.player_name = player_name.encode("utf-8")[:16]
         self.event_manager = EventManager.get_instance()
         self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), roles)
@@ -24,7 +35,12 @@ class GameMenu(Menu):
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot, priority=10)
 
         self.buttons = [
-            Button(pygame.color.Color(0, 255, 0), "Back", pygame.Vector2(20, 20), pygame.Vector2(50, 30))
+            Button(
+                pygame.color.Color(0, 255, 0),
+                "Back",
+                pygame.Vector2(20, 20),
+                pygame.Vector2(85, 45),
+            )
         ]
 
     def draw(self):
@@ -39,8 +55,14 @@ class GameMenu(Menu):
 
         top_row_y = self.buttons[0].rect.centery
         display_width = self.renderer.display.width
+        self.renderer.blit_centered(
+            self.timer_panel,
+            (display_width / 2, top_row_y),
+            scale=False,
+            ui=True,
+        )
         self.renderer.draw_text(
-            self.title_font,
+            self.hud_font,
             self.timer_text(),
             (display_width / 2, top_row_y),
             pygame.Color(255, 255, 255),
@@ -49,12 +71,22 @@ class GameMenu(Menu):
         )
 
         hp_text = f"HP: {self.world.player.hp}"
-        hp_size = self.title_font.measure(hp_text)
+        hp_panel_center = (
+            display_width - 20 - self.hp_panel.get_width() / 2,
+            top_row_y,
+        )
+        self.renderer.blit_centered(
+            self.hp_panel,
+            hp_panel_center,
+            scale=False,
+            ui=True,
+        )
         self.renderer.draw_text(
-            self.title_font,
+            self.hud_font,
             hp_text,
-            (display_width - hp_size.x - 20, top_row_y - hp_size.y / 2),
+            hp_panel_center,
             pygame.Color(255, 255, 255),
+            centered=True,
             ui=True,
         )
 

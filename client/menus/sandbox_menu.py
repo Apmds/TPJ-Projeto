@@ -43,7 +43,13 @@ class SandboxMenu(Menu):
         self.world.camera.follow(self.world.player.position)
 
         self.buttons = [
-            Button(pygame.color.Color(0, 255, 0), "Back", pygame.Vector2(20, 20), pygame.Vector2(50, 30))
+            Button(
+                pygame.color.Color(0, 255, 0),
+                "Back",
+                pygame.Vector2(20, 20),
+                pygame.Vector2(85, 45),
+                font_size=38,
+            )
         ]
 
     def draw(self):

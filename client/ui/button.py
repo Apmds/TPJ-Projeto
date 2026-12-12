@@ -2,6 +2,7 @@ import pygame
 from common.fsm import FSM, State, Transition
 from client.event_manager import Event, EventManager, EventType
 from client.renderer import Font, Renderer
+from client.resource_loader import ImageResource, ResourceLoader
 
 
 class ButtonState(State):
@@ -37,14 +38,24 @@ class HeldDownState(ButtonState):
 
 
 class Button:
-    def __init__(self, color: pygame.Color, text: str, position: pygame.Vector2, size: pygame.Vector2):
+    def __init__(
+        self,
+        color: pygame.Color,
+        text: str,
+        position: pygame.Vector2,
+        size: pygame.Vector2,
+        font_size: int = 34,
+    ):
         self.text = text
         self.color = pygame.Color(color)
         self.rect = pygame.Rect(position.x, position.y, size.x, size.y)
 
-        self.font = Font(size=30)
+        self.font = Font(size=font_size)
         self.renderer = Renderer.get_instance()
         self.event_manager = EventManager.get_instance()
+        image_path = f"buttons/button_{int(size.x)}x{int(size.y)}.png"
+        image_resource = ResourceLoader.get_instance().get(image_path, ImageResource)
+        self.image = None if image_resource.empty else image_resource.surface
 
         # FSM setup
         self.normal_state = NormalState()
@@ -73,12 +84,14 @@ class Button:
         return self.fsm.current == self.held_down_state
 
     def draw(self):
-        if isinstance(self.fsm.current, ButtonState):
-            background_color = self.fsm.current.get_color(self.color)
+        if self.image is not None:
+            self.renderer.blit(self.image, self.rect.topleft, scale=False, ui=True)
         else:
-            background_color = pygame.Color(self.color)
-
-        self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
+            if isinstance(self.fsm.current, ButtonState):
+                background_color = self.fsm.current.get_color(self.color)
+            else:
+                background_color = pygame.Color(self.color)
+            self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
         self.renderer.draw_text(
             self.font,
             self.text,

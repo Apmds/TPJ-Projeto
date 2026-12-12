@@ -3,7 +3,7 @@ import pygame
 from common.messages import MessageType, PlayerRole
 from client.event_manager import Event, EventManager, EventType
 from client.network_client import NetworkClient
-from client.renderer import Font, Renderer
+from client.renderer import Font
 from .menu import Menu
 from client.ui.button import Button
 
@@ -17,8 +17,9 @@ class WaitingMenu(Menu):
         host="127.0.0.1",
         port=50007,
     ):
-        self.renderer = Renderer.get_instance()
-        self.title_font = Font(size=30)
+        super().__init__()
+        self.title_font = Font(size=45)
+        self.content_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.players: dict[str, bool] = {}
         self.winning_role = PlayerRole(winning_role) if winning_role is not None else None
@@ -55,11 +56,12 @@ class WaitingMenu(Menu):
         ]
 
     def draw(self):
+        self.draw_background()
         self.renderer.draw_text(
             self.title_font,
             "Waiting room",
             (self.renderer.display.width / 2, 60),
-            pygame.Color(255, 0, 0),
+            pygame.Color(255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -67,10 +69,10 @@ class WaitingMenu(Menu):
         if self.winning_role is not None:
             winner = self.winning_role.name.title()
             self.renderer.draw_text(
-                self.title_font,
+                self.content_font,
                 f"{winner}s win!",
                 (self.renderer.display.width / 2, 100),
-                pygame.Color(255, 255, 0),
+                pygame.Color(220, 185, 138),
                 centered=True,
                 ui=True,
             )
@@ -78,7 +80,7 @@ class WaitingMenu(Menu):
         for index, (name, ready) in enumerate(self.players.items()):
             status = "Ready" if ready else "Not ready"
             self.renderer.draw_text(
-                self.title_font,
+                self.content_font,
                 f"{name}: {status}",
                 (self.renderer.display.width / 2, 180 + index * 40),
                 pygame.Color(255, 255, 255),

@@ -49,13 +49,11 @@ class Display:
 
 
 class Font:
-    """`filename` is a font file inside the assets folder; None is pygame's default font."""
+    """`filename` is a font file inside the assets folder."""
 
     def __init__(self, filename: str | None = None, size: int = 20):
-        if filename is None:
-            self.__font = pygame.font.Font(None, size)
-        else:
-            self.__font = ResourceLoader.get_instance().get(filename, FontResource).font(size)
+        filename = filename or "font/ByteBounce.ttf"
+        self.__font = ResourceLoader.get_instance().get(filename, FontResource).font(size)
         self.size = size
 
     def render(self, text: str | bytes | None, antialias: bool, color: Color, background: Color | None = None) -> Surface:

@@ -2,11 +2,11 @@ from .menu import Menu
 from client.ui.button import Button
 import pygame
 
-from client.renderer import Font, Renderer
+from client.renderer import Font
 
 class MainMenu(Menu):
     def __init__(self):
-        self.renderer = Renderer.get_instance()
+        super().__init__()
         self.title_font = Font(size=60)
 
         button_width = 240
@@ -37,11 +37,12 @@ class MainMenu(Menu):
         ]
 
     def draw(self):
+        self.draw_background()
         self.renderer.draw_text(
             self.title_font,
             "Very cool game",
             (self.renderer.display.width / 2, 100),
-            pygame.Color(255, 0, 0),
+            pygame.Color(255, 255, 255),
             centered=True,
             ui=True,
         )
