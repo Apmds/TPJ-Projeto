@@ -3,52 +3,100 @@ import pygame
 from common.messages import MessageType, PlayerRole
 from client.event_manager import Event, EventManager, EventType
 from client.network_client import NetworkClient
-from client.renderer import Font, Renderer
+from client.renderer import Font
 from .menu import Menu
 from client.ui.button import Button
 
 
 class WaitingMenu(Menu):
-    def __init__(self, player_name="Player", network=None, winning_role=None):
-        self.renderer = Renderer.get_instance()
-        self.title_font = Font(size=30)
+    def __init__(
+        self,
+        player_name="Player",
+        network=None,
+        winning_role=None,
+        host="127.0.0.1",
+        port=50007,
+    ):
+        super().__init__()
+        self.title_font = Font(size=45)
+        self.content_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
         self.players: dict[str, bool] = {}
         self.winning_role = PlayerRole(winning_role) if winning_role is not None else None
         self.event_manager = EventManager.get_instance()
-        self.network = network if network is not None else NetworkClient(self.player_name)
+        self.network = (
+            network
+            if network is not None
+            else NetworkClient(self.player_name, host=host, port=port)
+        )
         self.event_manager.register_handler(
             EventType.MESSAGE_RECEIVED, self.handle_message_event, priority=10
         )
 
+        display_width = self.renderer.display.width
+        display_height = self.renderer.display.height
+        back_button_width = 120
+        back_button_height = 50
         self.buttons = [
-            Button(pygame.Color(0, 255, 0), "Back", pygame.Vector2(20, 100), pygame.Vector2(50, 30)),
-            Button(pygame.Color(0, 255, 0), "Ready", pygame.Vector2(100, 20), pygame.Vector2(60, 30)),
+            Button(
+                pygame.Color(0, 255, 0),
+                "Back",
+                pygame.Vector2(
+                    (display_width - back_button_width) / 2,
+                    display_height - back_button_height - 40,
+                ),
+                pygame.Vector2(back_button_width, back_button_height),
+            ),
+            Button(
+                pygame.Color(0, 255, 0),
+                "Ready",
+                pygame.Vector2((display_width - 120) / 2, 240),
+                pygame.Vector2(120, 50),
+            ),
         ]
 
     def draw(self):
-        self.renderer.draw_text(self.title_font, "Waiting room", (20, 70), pygame.Color(255, 0, 0), ui=True)
+        self.draw_background()
+        self.renderer.draw_text(
+            self.title_font,
+            "Waiting room",
+            (self.renderer.display.width / 2, 60),
+            pygame.Color(255, 255, 255),
+            centered=True,
+            ui=True,
+        )
 
         if self.winning_role is not None:
             winner = self.winning_role.name.title()
             self.renderer.draw_text(
-                self.title_font,
+                self.content_font,
                 f"{winner}s win!",
-                (1280 / 2, 100),
-                pygame.Color(255, 255, 0),
+                (self.renderer.display.width / 2, 100),
+                pygame.Color(220, 185, 138),
+                centered=True,
                 ui=True,
             )
 
         for index, (name, ready) in enumerate(self.players.items()):
             status = "Ready" if ready else "Not ready"
             self.renderer.draw_text(
-                self.title_font, f"{name}: {status}", (20, 120 + index * 40), pygame.Color(255, 255, 255), ui=True
+                self.content_font,
+                f"{name}: {status}",
+                (self.renderer.display.width / 2, 180 + index * 40),
+                pygame.Color(255, 255, 255),
+                centered=True,
+                ui=True,
             )
 
         for button in self.buttons:
             button.draw()
 
     def update(self):
+        ready_button = self.buttons[1]
+        ready_button.rect.topleft = (
+            (self.renderer.display.width - ready_button.rect.width) / 2,
+            180 + max(len(self.players), 1) * 40 + 20,
+        )
         for button in self.buttons:
             button.update()
 

@@ -1,7 +1,16 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import ClassVar
+
 import pygame
 from common.fsm import FSM, State, Transition
 from client.event_manager import Event, EventManager, EventType
+from client.nine_patch import NinePatch
 from client.renderer import Font, Renderer
+
+DEFAULT_BUTTON_IMAGE = "buttons/button.png"
+DEFAULT_BUTTON_MARGINS = (12, 12, 12, 15)
 
 
 class ButtonState(State):
@@ -36,15 +45,65 @@ class HeldDownState(ButtonState):
         return color
 
 
+WHITE = pygame.Color(255, 255, 255)
+
+
+@dataclass
+class ButtonStyle:
+    """How a button looks in each state, like a Godot StyleBox per state.
+
+    A missing `hover` or `pressed` patch is `normal` darkened the same way the
+    plain-color buttons are. With no `normal` patch, the button is drawn as a
+    flat rect of its color.
+    """
+
+    normal: NinePatch | None = None
+    hover: NinePatch | None = None
+    pressed: NinePatch | None = None
+    text_color: pygame.Color = field(default_factory=lambda: pygame.Color(WHITE))
+
+    __default: ClassVar[ButtonStyle | None] = None
+
+    def __post_init__(self) -> None:
+        if self.normal is not None:
+            if self.hover is None:
+                self.hover = self.normal.tinted(HoverState().get_color(WHITE))
+            if self.pressed is None:
+                self.pressed = self.normal.tinted(HeldDownState().get_color(WHITE))
+
+    @classmethod
+    def default(cls) -> ButtonStyle:
+        """The game's standard button frame (shared by every button using it)."""
+        if cls.__default is None:
+            cls.__default = cls(NinePatch(DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS))
+        return cls.__default
+
+    def patch_for(self, state: State) -> NinePatch | None:
+        if isinstance(state, HeldDownState):
+            return self.pressed
+        if isinstance(state, HoverState):
+            return self.hover
+        return self.normal
+
+
 class Button:
-    def __init__(self, color: pygame.Color, text: str, position: pygame.Vector2, size: pygame.Vector2):
+    def __init__(
+        self,
+        color: pygame.Color,
+        text: str,
+        position: pygame.Vector2,
+        size: pygame.Vector2,
+        font_size: int = 34,
+        style: ButtonStyle= ButtonStyle.default(),
+    ):
         self.text = text
         self.color = pygame.Color(color)
         self.rect = pygame.Rect(position.x, position.y, size.x, size.y)
 
-        self.font = Font(size=30)
+        self.font = Font(size=font_size)
         self.renderer = Renderer.get_instance()
         self.event_manager = EventManager.get_instance()
+        self.style = style
 
         # FSM setup
         self.normal_state = NormalState()
@@ -73,13 +132,25 @@ class Button:
         return self.fsm.current == self.held_down_state
 
     def draw(self):
-        if isinstance(self.fsm.current, ButtonState):
-            background_color = self.fsm.current.get_color(self.color)
+        patch = self.style.patch_for(self.fsm.current)
+        if patch is not None:
+            self.renderer.draw_nine_patch(patch, self.rect.topleft, self.rect.size, ui=True)
+            text_center = patch.content_rect(self.rect).center
         else:
-            background_color = pygame.Color(self.color)
-
-        self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
-        self.renderer.draw_text(self.font, self.text, self.rect.topleft, pygame.Color(255, 255, 255), ui=True)
+            if isinstance(self.fsm.current, ButtonState):
+                background_color = self.fsm.current.get_color(self.color)
+            else:
+                background_color = pygame.Color(self.color)
+            self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
+            text_center = self.rect.center
+        self.renderer.draw_text(
+            self.font,
+            self.text,
+            text_center,
+            self.style.text_color,
+            centered=True,
+            ui=True,
+        )
 
     def update(self):
         mouse_pos = pygame.mouse.get_pos()
