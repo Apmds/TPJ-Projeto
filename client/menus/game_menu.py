@@ -4,9 +4,9 @@ from client.event_manager import Event, EventManager, EventType
 from client.game_world import GameWorld
 from client.network_client import NetworkClient
 from client.renderer import Font, Renderer
-from client.resource_loader import ImageResource, ResourceLoader
+from client.nine_patch import NinePatch
 from .menu import Menu
-from client.ui.button import Button
+from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
 from client.ui.text_box import TextBox
 import pygame
 
@@ -18,15 +18,9 @@ class GameMenu(Menu):
         self.renderer = Renderer.get_instance()
         self.title_font = Font(size=30)
         self.hud_font = Font(size=34)
-        resource_loader = ResourceLoader.get_instance()
-        self.timer_panel = resource_loader.get(
-            "buttons/button_400x60.png",
-            ImageResource,
-        ).surface
-        self.hp_panel = resource_loader.get(
-            "buttons/button_85x45.png",
-            ImageResource,
-        ).surface
+        self.panel = NinePatch(DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS)
+        self.timer_panel_size = (400, 60)
+        self.hp_panel_size = (85, 45)
         self.player_name = player_name.encode("utf-8")[:16]
         self.event_manager = EventManager.get_instance()
         self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), roles)
@@ -55,36 +49,26 @@ class GameMenu(Menu):
 
         top_row_y = self.buttons[0].rect.centery
         display_width = self.renderer.display.width
-        self.renderer.blit_centered(
-            self.timer_panel,
-            (display_width / 2, top_row_y),
-            scale=False,
-            ui=True,
-        )
+        timer_rect = pygame.Rect((0, 0), self.timer_panel_size)
+        timer_rect.center = (display_width // 2, top_row_y)
+        self.renderer.draw_nine_patch(self.panel, timer_rect.topleft, timer_rect.size, ui=True)
         self.renderer.draw_text(
             self.hud_font,
             self.timer_text(),
-            (display_width / 2, top_row_y),
+            self.panel.content_rect(timer_rect).center,
             pygame.Color(255, 255, 255),
             centered=True,
             ui=True,
         )
 
         hp_text = f"HP: {self.world.player.hp}"
-        hp_panel_center = (
-            display_width - 20 - self.hp_panel.get_width() / 2,
-            top_row_y,
-        )
-        self.renderer.blit_centered(
-            self.hp_panel,
-            hp_panel_center,
-            scale=False,
-            ui=True,
-        )
+        hp_rect = pygame.Rect((0, 0), self.hp_panel_size)
+        hp_rect.midright = (display_width - 20, top_row_y)
+        self.renderer.draw_nine_patch(self.panel, hp_rect.topleft, hp_rect.size, ui=True)
         self.renderer.draw_text(
             self.hud_font,
             hp_text,
-            hp_panel_center,
+            self.panel.content_rect(hp_rect).center,
             pygame.Color(255, 255, 255),
             centered=True,
             ui=True,
