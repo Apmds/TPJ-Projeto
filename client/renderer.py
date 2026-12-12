@@ -5,6 +5,7 @@ from pygame import Vector2
 from pygame.typing import ColorLike, Point, RectLike
 
 from client.camera import Camera
+from client.nine_patch import NinePatch
 from client.resource_loader import FontResource, ResourceLoader
 
 Color = ColorLike
@@ -232,6 +233,16 @@ class Renderer:
         screen_pos = self.__to_screen(center, ui)
         rect = image.get_rect(center=(round(screen_pos.x), round(screen_pos.y)))
         return self.__blit(image, rect, surf)
+
+    def draw_nine_patch(
+        self, patch: NinePatch, pos: Point, size: Point, ui: bool = False, surf: Surface | None = None
+    ) -> Rect | None:
+        """Draw `patch` stretched to `size` with its top-left at `pos`.
+
+        Like `blit`, the whole patch (borders included) zooms with the camera.
+        Off-screen patches are skipped (returns None).
+        """
+        return self.blit(patch.render(size), pos, scale=True, ui=ui, surf=surf)
 
     # ------------------------------------------------------------------ text
 
