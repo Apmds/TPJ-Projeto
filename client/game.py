@@ -4,6 +4,7 @@ from client.menus.server_menu import ServerMenu
 from client.menus.waiting_menu import WaitingMenu
 from client.debug_overlay import DebugOverlay
 from client.event_manager import Event, EventManager, EventType
+from client.input.input_handler import InputHandler
 from client.renderer import Renderer
 
 class Game:
@@ -20,6 +21,7 @@ class Game:
         )
         self.event_manager.register_handler(EventType.GAME_STARTED, self.handle_game_started)
         self.event_manager.register_handler(EventType.GAME_ENDED, self.handle_game_ended)
+        self.input_handler = InputHandler.get_instance()
 
         self.debug_overlay = DebugOverlay.get_instance()
         self.debug_overlay.add_section("Game", self.debug_lines)
@@ -30,6 +32,9 @@ class Game:
         self.running = True
         while self.running:
             self.event_manager.handle_events()
+            if not self.running:
+                break
+            self.input_handler.update()
 
             self.update()
 
@@ -45,6 +50,7 @@ class Game:
         self.current_menu = menu
 
     def update(self):
+        self.debug_overlay.update()
         self.current_menu.update()
 
     def draw(self):
@@ -52,7 +58,12 @@ class Game:
         self.debug_overlay.draw()
 
     def debug_lines(self) -> list[str]:
-        return [f"menu    {type(self.current_menu).__name__}"]
+        pressed = [action.name for action, state in self.input_handler.states.items() if state.pressed]
+        return [
+            f"menu    {type(self.current_menu).__name__}",
+            f"input   {self.input_handler.last_device.name}  pads {len(self.input_handler.joysticks)}",
+            f"actions {' '.join(pressed) or '-'}",
+        ]
 
     def handle_quit(self, event: Event) -> bool:
         if isinstance(self.current_menu, (GameMenu, WaitingMenu)):

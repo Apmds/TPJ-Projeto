@@ -5,13 +5,12 @@ import pygame
 
 from common.bullet_data import BulletData
 from common.messages import BulletState, GamePhase, Message, MessageType, PlayerRole, PlayerState, PropState
-from common.rules import can_shoot, is_frozen
+from common.rules import is_frozen
 from common.prop_data import PropData
 from client.camera import Camera
 from client.debug_overlay import DebugOverlay
 from client.renderer import Renderer
-from client.event_manager import Event, EventManager, EventType, EventKeys
-from client.player.controller import PlayerController
+from client.event_manager import Event, EventManager, EventType
 from client.player.player import Player
 from client.props.prop import Prop
 from client.props.prop_manager import PropManager
@@ -74,12 +73,9 @@ class GameWorld:
         self.bullets: dict[int, Bullet] = {}
         # Our own shots not seen in a world state yet, by shot number.
         self.predicted_bullets: dict[int, Bullet] = {}
-        self.controller = PlayerController(self.player)
         self.prop_manager = PropManager(interaction_range=70)
         self.event_manager = EventManager.get_instance()
-        self.event_manager.register_handler(EventType.KEYDOWN, self.handle_keydown)
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
-        self.event_manager.register_handler(EventType.MOUSEBUTTONDOWN, self.handle_mouse_down)
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot)
         self.props = self.prop_manager.props
 
@@ -103,26 +99,6 @@ class GameWorld:
     
     def get_nearest_prop(self) -> Prop | None:
         return self.prop_manager.find_nearest(self.player.position)
-
-    def handle_keydown(self, event: Event) -> bool:
-        if EventManager.get_instance().keyboard_captured:
-            return False
-
-        if event.get("key") == EventKeys.E:
-            self.toggle_morph()
-            return True
-
-        return False
-
-    def handle_mouse_down(self, event: Event) -> bool:
-        if event.get("button") != 1 or self.player.gun is None:
-            return False
-        if EventManager.get_instance().keyboard_captured:
-            return False
-        if not can_shoot(self.phase, self.player.data):
-            return False
-        self.player.gun.shoot()
-        return True
 
     def handle_gun_shot(self, event: Event) -> bool:
         """Spawn our bullet right away; the server's copy replaces it when it
@@ -150,21 +126,7 @@ class GameWorld:
         if bullet.body in self.physics.world.bodies:
             self.physics.world.remove_body(bullet.body)
 
-    def toggle_morph(self) -> None:
-        if self.player.morphed:
-            self.player.toggle_morph()
-            return
-
-        prop = self.get_nearest_prop()
-        if prop is not None:
-            self.player.toggle_morph(prop)
-
     def update(self, dt: float) -> None:
-        if self.is_frozen():
-            # the seeker waits while the hiders hide, so its keys are ignored
-            self.player.move_dir = (0, 0)
-        else:
-            self.controller.update()
         if self.physics is not None:
             self.physics.update(dt)
         self.player.update(dt)
@@ -172,9 +134,6 @@ class GameWorld:
             player.update(dt)
         self.prop_manager.update(dt)
         self.update_camera(dt)
-        if self.player.gun is not None:
-            mouse = self.renderer.screen_to_world(pygame.mouse.get_pos())
-            self.player.gun.aim_at(mouse)
 
     def update_camera(self, dt: float) -> None:
         smoothing = 1 - math.exp(-self.camera_follow_speed * dt)
@@ -457,7 +416,5 @@ class GameWorld:
         self.debug_overlay.remove_section("Players")
         if self.renderer.camera is self.camera:
             self.renderer.detach_camera()
-        self.event_manager.unregister_handler(EventType.KEYDOWN, self.handle_keydown)
         self.event_manager.unregister_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
-        self.event_manager.unregister_handler(EventType.MOUSEBUTTONDOWN, self.handle_mouse_down)
         self.event_manager.unregister_handler(EventType.GUN_SHOT, self.handle_gun_shot)

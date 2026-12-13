@@ -3,11 +3,11 @@ import math
 from client.event_manager import Event, EventManager, EventType
 from client.game_world import GameWorld
 from client.network_client import NetworkClient
+from client.player.controller import PlayerController
 from client.renderer import Font, Renderer
 from client.nine_patch import NinePatch
 from .menu import Menu
 from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
-from client.ui.text_box import TextBox
 import pygame
 
 from common.messages import GamePhase
@@ -24,6 +24,7 @@ class GameMenu(Menu):
         self.player_name = player_name.encode("utf-8")[:16]
         self.event_manager = EventManager.get_instance()
         self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), roles)
+        self.controller = PlayerController(self.world.player)
         self.network = network if network is not None else NetworkClient(self.player_name)
         # runs before the GameWorld's handler, which spawns the local bullet
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot, priority=10)
@@ -77,6 +78,9 @@ class GameMenu(Menu):
     def update(self):
         for button in self.buttons:
             button.update()
+
+        for command in self.controller.update():
+            command.execute(self.world, self.world.player)
 
         try:
             self.world.update(1 / 60)

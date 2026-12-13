@@ -1,26 +1,39 @@
 import pygame
 
-from client.event_manager import EventManager, EventKeys
+from client.input.actions import InputAction
+from client.input.commands import AimCommand, Command, MoveCommand, ShootCommand, ToggleMorphCommand
+from client.input.input_handler import InputDevice, InputHandler
+from client.renderer import Renderer
+
 
 class PlayerController:
-    BINDINGS = {
-        EventKeys.W: (0, -1),  EventKeys.UP: (0, -1),
-        EventKeys.S: (0, 1),   EventKeys.DOWN: (0, 1),
-        EventKeys.A: (-1, 0),  EventKeys.LEFT: (-1, 0),
-        EventKeys.D: (1, 0),   EventKeys.RIGHT: (1, 0),
-    }
+    """Turns the local player's input actions into commands for the game to run."""
 
-    def __init__(self, actor):
-        self.actor = actor
+    def __init__(self, player):
+        self.player = player
+        self.input = InputHandler.get_instance()
 
-    def update(self):
-        if EventManager.get_instance().keyboard_captured:
-            self.actor.move_dir = pygame.Vector2()
-            return
+    def update(self) -> list[Command]:
+        commands: list[Command] = [MoveCommand(self._axis_vector(
+            InputAction.MOVE_LEFT, InputAction.MOVE_RIGHT, InputAction.MOVE_UP, InputAction.MOVE_DOWN,
+        ))]
 
-        pressed = pygame.key.get_pressed()
-        direction = pygame.Vector2()
-        for key, (dx, dy) in self.BINDINGS.items():
-            if pressed[key]:
-                direction += (dx, dy)
-        self.actor.move_dir = direction
+        if self.player.gun is not None:
+            commands.append(AimCommand(self._aim_direction()))
+        if self.input.just_pressed(InputAction.SHOOT):
+            commands.append(ShootCommand())
+        if self.input.just_pressed(InputAction.MORPH):
+            commands.append(ToggleMorphCommand())
+        return commands
+
+    def _axis_vector(self, left, right, up, down) -> pygame.Vector2:
+        return pygame.Vector2(self.input.strength(right) - self.input.strength(left), self.input.strength(down) - self.input.strength(up))
+
+    def _aim_direction(self) -> pygame.Vector2:
+        if self.input.last_device is InputDevice.GAMEPAD:
+            # a released stick gives zero, which keeps the last aim
+            return self._axis_vector(
+                InputAction.AIM_LEFT, InputAction.AIM_RIGHT, InputAction.AIM_UP, InputAction.AIM_DOWN,
+            )
+        mouse = Renderer.get_instance().screen_to_world(pygame.mouse.get_pos())
+        return pygame.Vector2(mouse) - self.player.position

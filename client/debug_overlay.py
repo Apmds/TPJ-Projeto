@@ -1,4 +1,4 @@
-"""General debug overlay, toggled with Ctrl+Shift+G.
+"""General debug overlay, toggled by the TOGGLE_DEBUG input action (Ctrl+Shift+G by default).
 
 Anything can plug into it while it exists:
 - a *section*: a titled list of text lines, shown in a panel on the screen;
@@ -14,7 +14,8 @@ from collections.abc import Callable
 
 import pygame
 
-from client.event_manager import Event, EventKeys, EventManager, EventType
+from client.input.actions import InputAction
+from client.input.input_handler import InputHandler
 from client.renderer import Font, Renderer
 
 Section = Callable[[], list[str]]
@@ -26,15 +27,6 @@ LINE_SPACING = 2
 PANEL_COLOR = (0, 0, 0, 170)
 TITLE_COLOR = (255, 220, 120)
 TEXT_COLOR = (235, 235, 235)
-
-
-def is_toggle_key(event: Event) -> bool:
-    mods = event.get("mod") or 0
-    return (
-        event.get("key") == EventKeys.G
-        and bool(mods & pygame.KMOD_CTRL)
-        and bool(mods & pygame.KMOD_SHIFT)
-    )
 
 
 class DebugOverlay:
@@ -55,17 +47,13 @@ class DebugOverlay:
         self.sections: dict[str, Section] = {}
         self.world_layers: dict[str, WorldLayer] = {}
         self._font: Font | None = None  # made on first draw, after pygame.font.init()
-        # above everything else, so a focused text box can't swallow the shortcut
-        EventManager.get_instance().register_handler(EventType.KEYDOWN, self.handle_keydown, priority=100)
 
     def toggle(self) -> None:
         self.enabled = not self.enabled
 
-    def handle_keydown(self, event: Event) -> bool:
-        if not is_toggle_key(event):
-            return False
-        self.toggle()
-        return True
+    def update(self) -> None:
+        if InputHandler.get_instance().just_pressed(InputAction.TOGGLE_DEBUG):
+            self.toggle()
 
     # ------------------------------------------------------------- plug-ins
 
