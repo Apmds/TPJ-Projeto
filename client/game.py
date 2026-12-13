@@ -50,6 +50,7 @@ class Game:
         self.current_menu = menu
 
     def update(self):
+        self.debug_overlay.update()
         self.current_menu.update()
 
     def draw(self):
