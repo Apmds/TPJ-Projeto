@@ -8,8 +8,18 @@ import pygame
 class EventType:
     QUIT = pygame.QUIT
     KEYDOWN = pygame.KEYDOWN
+    KEYUP = pygame.KEYUP
     TEXTINPUT = pygame.TEXTINPUT
     MOUSEBUTTONDOWN = pygame.MOUSEBUTTONDOWN
+    MOUSEBUTTONUP = pygame.MOUSEBUTTONUP
+    MOUSEMOTION = pygame.MOUSEMOTION
+    WINDOWFOCUSLOST = pygame.WINDOWFOCUSLOST
+    JOYBUTTONDOWN = pygame.JOYBUTTONDOWN
+    JOYBUTTONUP = pygame.JOYBUTTONUP
+    JOYAXISMOTION = pygame.JOYAXISMOTION
+    JOYHATMOTION = pygame.JOYHATMOTION
+    JOYDEVICEADDED = pygame.JOYDEVICEADDED
+    JOYDEVICEREMOVED = pygame.JOYDEVICEREMOVED
     BUTTON_CLICK = pygame.event.custom_type()
     TEXTBOX_SUBMIT = pygame.event.custom_type()
     MESSAGE_RECEIVED = pygame.event.custom_type()
