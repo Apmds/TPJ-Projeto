@@ -1,53 +1,37 @@
-import pygame
-
+from client.event_manager import EventKeys, EventMods, EventMouse
 from client.input.actions import InputAction
-from client.input.bindings import (
-    XBOX_A,
-    XBOX_DPAD,
-    XBOX_LEFT_X,
-    XBOX_LEFT_Y,
-    XBOX_RB,
-    XBOX_RIGHT_TRIGGER,
-    XBOX_RIGHT_X,
-    XBOX_RIGHT_Y,
-    InputBinding,
-    JoyAxisBinding,
-    JoyButtonBinding,
-    JoyHatBinding,
-    KeyBinding,
-    MouseButtonBinding,
-)
+from client.input.bindings import InputBinding, JoyAxisBinding, JoyButtonBinding, KeyBinding, MouseButtonBinding
+from client.input.pad_layouts import PadAxis, PadButton
 
 DEFAULT_BINDINGS: dict[InputAction, tuple[InputBinding, ...]] = {
     InputAction.MOVE_UP: (
-        KeyBinding(pygame.K_w), KeyBinding(pygame.K_UP),
-        JoyAxisBinding(XBOX_LEFT_Y, -1), JoyHatBinding(XBOX_DPAD, 0, 1),
+        KeyBinding(EventKeys.W), KeyBinding(EventKeys.UP),
+        JoyAxisBinding(PadAxis.LEFT_Y, -1), JoyButtonBinding(PadButton.DPAD_UP),
     ),
     InputAction.MOVE_DOWN: (
-        KeyBinding(pygame.K_s), KeyBinding(pygame.K_DOWN),
-        JoyAxisBinding(XBOX_LEFT_Y, 1), JoyHatBinding(XBOX_DPAD, 0, -1),
+        KeyBinding(EventKeys.S), KeyBinding(EventKeys.DOWN),
+        JoyAxisBinding(PadAxis.LEFT_Y, 1), JoyButtonBinding(PadButton.DPAD_DOWN),
     ),
     InputAction.MOVE_LEFT: (
-        KeyBinding(pygame.K_a), KeyBinding(pygame.K_LEFT),
-        JoyAxisBinding(XBOX_LEFT_X, -1), JoyHatBinding(XBOX_DPAD, -1, 0),
+        KeyBinding(EventKeys.A), KeyBinding(EventKeys.LEFT),
+        JoyAxisBinding(PadAxis.LEFT_X, -1), JoyButtonBinding(PadButton.DPAD_LEFT),
     ),
     InputAction.MOVE_RIGHT: (
-        KeyBinding(pygame.K_d), KeyBinding(pygame.K_RIGHT),
-        JoyAxisBinding(XBOX_LEFT_X, 1), JoyHatBinding(XBOX_DPAD, 1, 0),
+        KeyBinding(EventKeys.D), KeyBinding(EventKeys.RIGHT),
+        JoyAxisBinding(PadAxis.LEFT_X, 1), JoyButtonBinding(PadButton.DPAD_RIGHT),
     ),
-    # the mouse aims by position (see PlayerController), so only the stick is bound here
-    InputAction.AIM_UP: (JoyAxisBinding(XBOX_RIGHT_Y, -1),),
-    InputAction.AIM_DOWN: (JoyAxisBinding(XBOX_RIGHT_Y, 1),),
-    InputAction.AIM_LEFT: (JoyAxisBinding(XBOX_RIGHT_X, -1),),
-    InputAction.AIM_RIGHT: (JoyAxisBinding(XBOX_RIGHT_X, 1),),
+    # the mouse aims by position , so only the stick is bound here
+    InputAction.AIM_UP: (JoyAxisBinding(PadAxis.RIGHT_Y, -1),),
+    InputAction.AIM_DOWN: (JoyAxisBinding(PadAxis.RIGHT_Y, 1),),
+    InputAction.AIM_LEFT: (JoyAxisBinding(PadAxis.RIGHT_X, -1),),
+    InputAction.AIM_RIGHT: (JoyAxisBinding(PadAxis.RIGHT_X, 1),),
     InputAction.SHOOT: (
-        MouseButtonBinding(1),
-        JoyAxisBinding(XBOX_RIGHT_TRIGGER, trigger=True), JoyButtonBinding(XBOX_RB),
+        MouseButtonBinding(EventMouse.LEFT),
+        JoyAxisBinding(PadAxis.RIGHT_TRIGGER), JoyButtonBinding(PadButton.RIGHT_BUMPER),
     ),
-    InputAction.MORPH: (KeyBinding(pygame.K_e), JoyButtonBinding(XBOX_A)),
-    InputAction.TOGGLE_DEBUG: (KeyBinding(pygame.K_g, pygame.KMOD_CTRL | pygame.KMOD_SHIFT),),
+    InputAction.MORPH: (KeyBinding(EventKeys.E), JoyButtonBinding(PadButton.A)),
+    InputAction.TOGGLE_DEBUG: (KeyBinding(EventKeys.G, EventMods.CTRL | EventMods.SHIFT),),
 }
-
 
 class InputMap:
     """Which bindings trigger each action."""

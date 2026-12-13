@@ -8,10 +8,11 @@ import pygame
 
 from client.event_manager import Event, EventManager, EventType
 from client.input.actions import ALWAYS_ACTIVE, InputAction
-from client.input.bindings import JoyAxisBinding, JoyButtonBinding, JoyHatBinding, RawInputState
+from client.input.bindings import JoyAxisBinding, JoyButtonBinding, RawInputState
 from client.input.input_map import InputMap
+from client.input.pad_layouts import DEFAULT_LAYOUT, PadLayout, layout_for
 
-_JOY_BINDINGS = (JoyButtonBinding, JoyAxisBinding, JoyHatBinding)
+_JOY_BINDINGS = (JoyButtonBinding, JoyAxisBinding)
 
 
 class InputDevice(Enum):
@@ -56,6 +57,10 @@ class InputHandler:
         self.last_device = InputDevice.KEYBOARD_MOUSE
         # Open joysticks by instance id. pygame closes a joystick nobody references.
         self.joysticks: dict[int, pygame.joystick.JoystickType] = {}
+        # How to translate each joystick's numbers, by instance id.
+        self.layouts: dict[int, PadLayout] = {}
+        # Last position of each (instance id, hat), to know which D-pad buttons it released.
+        self._hats: dict[tuple[int, int], tuple[int, int]] = {}
 
         self._raw_handlers: dict[int, Callable[[Event], None]] = {
             EventType.KEYDOWN: self._on_key_down,
@@ -154,50 +159,74 @@ class InputHandler:
         self.raw.clear()
         self._read_joysticks()
 
+    # Pad events carry the pad's own numbers; its PadLayout turns them into
+    # PadButton / PadAxis names. Numbers the layout doesn't know are ignored.
+
+    def _layout(self, event: Event) -> PadLayout:
+        return self.layouts.get(event.get("instance_id"), DEFAULT_LAYOUT)
+
     def _on_joy_button_down(self, event: Event) -> None:
-        button = event.get("button")
+        button = self._layout(event).button(event.get("button"))
+        if button is None:
+            return
         self.raw.joy_down.add(button)
         self.raw.joy_went_down.add(button)
         self.last_device = InputDevice.GAMEPAD
 
     def _on_joy_button_up(self, event: Event) -> None:
-        self.raw.joy_down.discard(event.get("button"))
+        button = self._layout(event).button(event.get("button"))
+        self.raw.joy_down.discard(button)
 
     def _on_joy_axis(self, event: Event) -> None:
         # the device switch happens in update(), once an action is past its deadzone
-        self.raw.joy_axes[event.get("axis")] = event.get("value")
+        axis = self._layout(event).axis(event.get("axis"))
+        if axis is not None:
+            self.raw.joy_axes[axis] = event.get("value")
 
     def _on_joy_hat(self, event: Event) -> None:
-        hat = event.get("hat")
-        x, y = event.get("value")
-        old_x, old_y = self.raw.joy_hats.get(hat, (0, 0))
-        if x and x != old_x:
-            self.raw.joy_hats_went.add((hat, x, 0))
-        if y and y != old_y:
-            self.raw.joy_hats_went.add((hat, 0, y))
-        self.raw.joy_hats[hat] = (x, y)
-        if x or y:
+        # pads like the Xbox one report the D-pad as a hat: turn it into D-pad buttons
+        layout = self._layout(event)
+        key = (event.get("instance_id"), event.get("hat"))
+        held_before = layout.hat_buttons(key[1], self._hats.get(key, (0, 0)))
+        held_now = layout.hat_buttons(key[1], event.get("value"))
+        self._hats[key] = event.get("value")
+        self.raw.joy_down -= held_before - held_now
+        self.raw.joy_down |= held_now
+        self.raw.joy_went_down |= held_now - held_before
+        if held_now:
             self.last_device = InputDevice.GAMEPAD
 
     def _on_joy_added(self, event: Event) -> None:
         joystick = pygame.joystick.Joystick(event.get("device_index"))
-        self.joysticks[joystick.get_instance_id()] = joystick
+        instance_id = joystick.get_instance_id()
+        self.joysticks[instance_id] = joystick
+        self.layouts[instance_id] = layout_for(joystick.get_name())
         self._read_joysticks()
 
     def _on_joy_removed(self, event: Event) -> None:
-        self.joysticks.pop(event.get("instance_id"), None)
+        instance_id = event.get("instance_id")
+        self.joysticks.pop(instance_id, None)
+        self.layouts.pop(instance_id, None)
         # every pad is merged into one state, so start over from the pads still plugged in
         self.raw.joy_down.clear()
         self.raw.joy_axes.clear()
-        self.raw.joy_hats.clear()
         self._read_joysticks()
 
     def _read_joysticks(self) -> None:
-        """Read where the axes and hats of the open joysticks are now, since
-        motion events only come when they move (e.g. a stick already pushed
-        when the pad is plugged in, or still pushed when the window gets focus back)."""
-        for joystick in self.joysticks.values():
-            for axis in range(joystick.get_numaxes()):
-                self.raw.joy_axes[axis] = joystick.get_axis(axis)
+        """Read what the open joysticks hold now, since events only come when
+        something changes (e.g. a stick already pushed when the pad is plugged
+        in, or still pushed when the window gets focus back)."""
+        self._hats.clear()
+        for instance_id, joystick in self.joysticks.items():
+            layout = self.layouts[instance_id]
+            for number in range(joystick.get_numbuttons()):
+                button = layout.button(number)
+                if button is not None and joystick.get_button(number):
+                    self.raw.joy_down.add(button)
+            for number in range(joystick.get_numaxes()):
+                axis = layout.axis(number)
+                if axis is not None:
+                    self.raw.joy_axes[axis] = joystick.get_axis(number)
             for hat in range(joystick.get_numhats()):
-                self.raw.joy_hats[hat] = joystick.get_hat(hat)
+                self._hats[(instance_id, hat)] = joystick.get_hat(hat)
+                self.raw.joy_down |= layout.hat_buttons(hat, joystick.get_hat(hat))

@@ -48,6 +48,18 @@ class EventKeys:
     END = pygame.K_END
     RETURN = pygame.K_RETURN
 
+class EventMods:
+    """Modifier key flags (the `mod` of key events). Each one covers both sides (left or right Ctrl)."""
+    CTRL = pygame.KMOD_CTRL
+    SHIFT = pygame.KMOD_SHIFT
+    ALT = pygame.KMOD_ALT
+
+class EventMouse:
+    """Mouse button numbers (the `button` of mouse button events)."""
+    LEFT = pygame.BUTTON_LEFT
+    MIDDLE = pygame.BUTTON_MIDDLE
+    RIGHT = pygame.BUTTON_RIGHT
+
 class Event:
     def __init__(self, type: int, data: dict[str, Any] | None = None, transient: bool = False):
         self.type = type
