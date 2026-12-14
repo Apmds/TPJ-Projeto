@@ -47,6 +47,12 @@ class EventKeys:
     HOME = pygame.K_HOME
     END = pygame.K_END
     RETURN = pygame.K_RETURN
+    ESCAPE = pygame.K_ESCAPE
+
+    # the modifier keys themselves (see EventMods for the flags they set)
+    MODIFIERS = frozenset({
+        pygame.K_LCTRL, pygame.K_RCTRL, pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LALT, pygame.K_RALT,
+    })
 
 class EventMods:
     """Modifier key flags (the `mod` of key events). Each one covers both sides (left or right Ctrl)."""
