@@ -7,7 +7,7 @@ from client.renderer import Font
 class MainMenu(Menu):
     def __init__(self):
         super().__init__()
-        self.title_font = Font(size=60)
+        self.title_font = Font(size=80)
 
         button_width = 240
         button_height = 60
@@ -40,7 +40,7 @@ class MainMenu(Menu):
         self.draw_background()
         self.renderer.draw_text(
             self.title_font,
-            "Very cool game",
+            "Hidey Pew-Pew",
             (self.renderer.display.width / 2, 100),
             pygame.Color(255, 255, 255),
             centered=True,
@@ -52,6 +52,7 @@ class MainMenu(Menu):
 
     def update(self):
         for button in self.buttons:
+            button.position = pygame.Vector2((self.renderer.display.width - button.width) / 2, button.position.y)
             button.update()
 
     def close(self):

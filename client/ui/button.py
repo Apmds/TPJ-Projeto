@@ -124,6 +124,32 @@ class Button:
         self._was_pressed = False
 
     @property
+    def position(self) -> pygame.Vector2:
+        return pygame.Vector2(self.rect.topleft)
+    
+    @position.setter
+    def position(self, position):
+        self.rect.left = position.x
+        self.rect.top = position.y
+
+    @property
+    def size(self) -> pygame.Vector2:
+        return pygame.Vector2(self.rect.width, self.rect.height)
+
+    @size.setter
+    def size(self, size):
+        self.rect.width = size.x
+        self.rect.height = size.y
+
+    @property
+    def width(self):
+        return self.rect.width
+
+    @property
+    def height(self):
+        return self.rect.height
+
+    @property
     def hover(self) -> bool:
         return self.fsm.current in (self.hover_state, self.held_down_state)
 

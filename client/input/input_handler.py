@@ -6,11 +6,18 @@ from enum import Enum, auto
 
 import pygame
 
-from client.event_manager import Event, EventManager, EventType
+from client.event_manager import Event, EventKeys, EventManager, EventType
 from client.input.actions import ALWAYS_ACTIVE, InputAction
-from client.input.bindings import JoyAxisBinding, JoyButtonBinding, RawInputState
+from client.input.bindings import (
+    InputBinding,
+    JoyAxisBinding,
+    JoyButtonBinding,
+    KeyBinding,
+    MouseButtonBinding,
+    RawInputState,
+)
 from client.input.input_map import InputMap
-from client.input.pad_layouts import DEFAULT_LAYOUT, PadLayout, layout_for
+from client.input.pad_layouts import DEFAULT_LAYOUT, TRIGGERS, PadLayout, layout_for
 
 _JOY_BINDINGS = (JoyButtonBinding, JoyAxisBinding)
 
@@ -61,6 +68,8 @@ class InputHandler:
         self.layouts: dict[int, PadLayout] = {}
         # Last position of each (instance id, hat), to know which D-pad buttons it released.
         self._hats: dict[tuple[int, int], tuple[int, int]] = {}
+        # Set by listen_for_binding: gets the next input as a binding (None if cancelled).
+        self._listener: Callable[[InputBinding | None], None] | None = None
 
         self._raw_handlers: dict[int, Callable[[Event], None]] = {
             EventType.KEYDOWN: self._on_key_down,
@@ -99,7 +108,87 @@ class InputHandler:
     def strength(self, action: InputAction) -> float:
         return self.states[action].strength
 
-    # ------------------------------------------------------------- per frame
+    # ------------------------------------------------------------- remapping
+
+    @property
+    def listening(self) -> bool:
+        return self._listener is not None
+
+    def listen_for_binding(self, callback: Callable[[InputBinding | None], None]) -> None:
+        """Turn the next input the player gives into a binding and pass it to `callback`.
+
+        Escape cancels (`callback(None)`). The input used is consumed: it
+        doesn't trigger any action or reach other handlers. Typical use in a
+        remap menu: `listen_for_binding(lambda new: new and input_map.rebind(action, old, new))`.
+        """
+        self._listener = callback
+
+    def cancel_listening(self) -> None:
+        """Stop listening without calling the callback."""
+        self._listener = None
+
+    def _listen(self, event: Event) -> bool:
+        """Give the event to the listener if it is a binding (or Escape). True if it was used."""
+        escape = event.type == EventType.KEYDOWN and event.get("key") == EventKeys.ESCAPE
+        binding = None if escape else self._binding_from(event)
+        if binding is None and not escape:
+            return False  # not a binding: handle it normally, keep listening
+        callback, self._listener = self._listener, None  # cleared first, so the callback can listen again
+        callback(binding)
+        return True
+
+    def _binding_from(self, event: Event) -> InputBinding | None:
+        """The binding an event would make, or None if it doesn't make one."""
+        match event.type:
+            case EventType.KEYDOWN:
+                return self._key_binding(event)
+            case EventType.MOUSEBUTTONDOWN:
+                return MouseButtonBinding(event.get("button"))
+            case EventType.JOYBUTTONDOWN:
+                return self._pad_button_binding(event)
+            case EventType.JOYHATMOTION:
+                return self._dpad_binding(event)
+            case EventType.JOYAXISMOTION:
+                return self._pad_axis_binding(event)
+            case _:
+                return None  # releases, mouse motion...
+
+    def _key_binding(self, event: Event) -> KeyBinding | None:
+        if event.get("key") in EventKeys.MODIFIERS:
+            return None  # Ctrl/Shift/Alt alone: wait for the key pressed with them
+        return KeyBinding(event.get("key"), event.get("mod") or 0)
+
+    def _pad_button_binding(self, event: Event) -> JoyButtonBinding | None:
+        button = self._layout(event).button(event.get("button"))
+        if button is None:
+            return None  # a button this pad's layout doesn't know
+        return JoyButtonBinding(button)
+
+    def _dpad_binding(self, event: Event) -> JoyButtonBinding | None:
+        held = self._layout(event).hat_buttons(event.get("hat"), event.get("value"))
+        if len(held) != 1:
+            return None  # back in the middle, or a diagonal (which direction was meant?)
+        return JoyButtonBinding(held.pop())
+
+    def _pad_axis_binding(self, event: Event) -> JoyAxisBinding | None:
+        axis = self._layout(event).axis(event.get("axis"))
+        if axis is None:
+            return None  # an axis this pad's layout doesn't know
+        value = event.get("value")
+
+        if axis in TRIGGERS:
+            pulled = (value + 1) / 2  # triggers go -1 (released) .. 1 (fully pressed)
+            if pulled <= 0.5:
+                return None  # not pulled far enough yet
+            return JoyAxisBinding(axis)
+
+        if abs(value) <= 0.5:
+            return None  # stick not pushed far enough yet
+        direction = 1 if value > 0 else -1
+        return JoyAxisBinding(axis, direction)
+
+
+
 
     def update(self) -> None:
         """Recompute every action from the raw state. Call once per frame after EventManager.handle_events()."""
@@ -128,6 +217,8 @@ class InputHandler:
     # ------------------------------------------------------------- raw events
 
     def handle_event(self, event: Event) -> bool:
+        if self.listening and self._listen(event):
+            return True  # when remapping, nothing else gets it
         self._raw_handlers[event.type](event)
         return False
 
