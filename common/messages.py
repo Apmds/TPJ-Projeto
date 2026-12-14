@@ -19,8 +19,10 @@ class MessageType(IntEnum):
     TIMER_UPDATE = 13
     ROUND_RESULT = 14
 
-HEADER_STRUCT = Struct("<B") # Server -> client: message type
-CLIENT_HEADER_STRUCT = Struct("<B16s") # Client -> server: message type, player name
+PROTOCOL_VERSION = 1 # First byte of every message; peers drop messages with another version
+
+HEADER_STRUCT = Struct("<BB") # Server -> client: protocol version, message type
+CLIENT_HEADER_STRUCT = Struct("<BB16s") # Client -> server: protocol version, message type, player name
 
 ARRAY_LENGTH_STRUCT = Struct("<H") # Number of elements before every array
 PLAYER_NAME_STRUCT = Struct("<16s")
@@ -98,8 +100,8 @@ def header_struct_for(has_sender: bool) -> Struct:
 def pack_header(message_type, sender=None) -> bytes:
     """Pack a message header. With a sender, the header includes the player's name."""
     if sender is None:
-        return HEADER_STRUCT.pack(message_type)
-    return CLIENT_HEADER_STRUCT.pack(message_type, encode_player_name(sender))
+        return HEADER_STRUCT.pack(PROTOCOL_VERSION, message_type)
+    return CLIENT_HEADER_STRUCT.pack(PROTOCOL_VERSION, message_type, encode_player_name(sender))
 
 def pack_array(element_struct: Struct, elements) -> bytes:
     """Encode an array: element count (ARRAY_LENGTH_STRUCT) followed by each element.
@@ -143,6 +145,12 @@ def unpack_array(element_struct: Struct, data: bytes, offset: int = 0) -> tuple[
     return elements, end
 
 
+def check_protocol_version(version: int) -> None:
+    """Raise if a message was encoded with another protocol version."""
+    if version != PROTOCOL_VERSION:
+        raise ValueError(f"unsupported protocol version: {version} (expected {PROTOCOL_VERSION})")
+
+
 def check_message_end(data: bytes, offset: int) -> None:
     """Raise if a decoded message did not use exactly all of `data`."""
     if len(data) != offset:
@@ -169,11 +177,12 @@ class Message:
                 )
 
         if has_sender:
-            header, sender = header_struct.unpack_from(data, 0)
+            version, header, sender = header_struct.unpack_from(data, 0)
             self.sender = sender.rstrip(bytes(1))
         else:
-            (header,) = header_struct.unpack_from(data, 0)
+            version, header = header_struct.unpack_from(data, 0)
             self.sender = None
+        check_protocol_version(version)
         self.message_type = MessageType(header)
         self.data_struct = data_struct
         self.payload = data[header_struct.size:]
@@ -207,7 +216,7 @@ class RegisterResponse(Message):
 
     def __init__(self, request_id, response_code):
             data_struct = DATA_STRUCTS[MessageType.REGISTER_RESPONSE]
-            data = HEADER_STRUCT.pack(MessageType.REGISTER_RESPONSE) + data_struct.pack(
+            data = pack_header(MessageType.REGISTER_RESPONSE) + data_struct.pack(
                 request_id, response_code
             )
             super().__init__(data, data_struct)
@@ -232,7 +241,7 @@ class PlayerRoleAssignMessage(Message):
         encoded_roles = [
             (encode_player_name(name), PlayerRole(role).value) for name, role in roles
         ]
-        data = HEADER_STRUCT.pack(MessageType.PLAYER_ROLE_ASSIGN) + pack_array(
+        data = pack_header(MessageType.PLAYER_ROLE_ASSIGN) + pack_array(
             PLAYER_ROLE_STRUCT, encoded_roles
         )
         super().__init__(data, None)
@@ -273,7 +282,7 @@ class PlayerListUpdateMessage(Message):
                 name, ready = player, False
             encoded_players.append((encode_player_name(name), bool(ready)))
 
-        data = HEADER_STRUCT.pack(MessageType.PLAYER_LIST_UPDATE) + pack_array(
+        data = pack_header(MessageType.PLAYER_LIST_UPDATE) + pack_array(
             PLAYER_READY_STRUCT, encoded_players
         )
         super().__init__(data, None)
@@ -378,7 +387,7 @@ class WorldStateMessage(Message):
             (encode_player_name(name), *rest) for name, *rest in players
         ]
         data = (
-            HEADER_STRUCT.pack(MessageType.WORLD_STATE)
+            pack_header(MessageType.WORLD_STATE)
             + WORLD_STATE_PREFIX_STRUCT.pack(tick, last_input_seq)
             + pack_array(PLAYER_STATE_STRUCT, encoded_players)
             + pack_array(PROP_STATE_STRUCT, props)
@@ -412,7 +421,7 @@ class TimerUpdateMessage(Message):
 
     def __init__(self, phase, seconds_left):
         data_struct = DATA_STRUCTS[MessageType.TIMER_UPDATE]
-        data = HEADER_STRUCT.pack(MessageType.TIMER_UPDATE) + data_struct.pack(phase, seconds_left)
+        data = pack_header(MessageType.TIMER_UPDATE) + data_struct.pack(phase, seconds_left)
         super().__init__(data, data_struct)
         self.phase = GamePhase(phase)
         self.seconds_left = seconds_left
@@ -422,7 +431,7 @@ class RoundResultMessage(Message):
 
     def __init__(self, winning_role):
         data_struct = DATA_STRUCTS[MessageType.ROUND_RESULT]
-        data = HEADER_STRUCT.pack(MessageType.ROUND_RESULT) + data_struct.pack(winning_role)
+        data = pack_header(MessageType.ROUND_RESULT) + data_struct.pack(winning_role)
         super().__init__(data, data_struct)
         self.winning_role = PlayerRole(winning_role)
 
@@ -463,7 +472,7 @@ class MapLoadMessage(Message):
                 encoded_props.append((x, y, int(type_id)))
 
         data = (
-            HEADER_STRUCT.pack(MessageType.MAP_LOAD)
+            pack_header(MessageType.MAP_LOAD)
             + MAP_LOAD_PREFIX_STRUCT.pack(request_id, cols, rows)
             + tiles
             + pack_array(PROP_DATA_STRUCT, encoded_props)
