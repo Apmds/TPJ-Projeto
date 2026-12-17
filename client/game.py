@@ -2,6 +2,7 @@ from client.menus.main_menu import MainMenu
 from client.menus.game_menu import GameMenu
 from client.menus.server_menu import ServerMenu
 from client.menus.waiting_menu import WaitingMenu
+from client.menus.key_remap_menu import KeyRemapMenu
 from client.debug_overlay import DebugOverlay
 from client.event_manager import Event, EventManager, EventType
 from client.input.input_handler import InputHandler
@@ -108,6 +109,10 @@ class Game:
             self.running = False
         if button.text == "Play":
             self.change_menu(ServerMenu())
+        if button.text == "Options" and isinstance(self.current_menu, MainMenu):
+            self.change_menu(KeyRemapMenu(self.input_handler))
+        if isinstance(self.current_menu, KeyRemapMenu) and self.current_menu.handle_button_click(button):
+            return True
         if isinstance(self.current_menu, ServerMenu):
             connection = self.current_menu.get_connection(button)
             if connection is not None:
