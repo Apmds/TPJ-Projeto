@@ -1,6 +1,7 @@
 import random
 
-import pygame
+from PIL import Image
+
 from common.zones import ZONES
 
 TILE = 32           # game units per tile
@@ -42,15 +43,18 @@ class MapData:
     @classmethod
     def from_image(cls, image_path):
         """Loads the map directly from an image. Used by the server only, one pixel is one tile."""
-        data = pygame.image.load(image_path)
-        cols, rows = data.get_size()
+        # RGB drops any alpha channel and turns palette images into plain colors
+        with Image.open(image_path) as image:
+            image = image.convert("RGB")
+        cols, rows = image.size
+        pixels = image.load()
         tiles = []
         zones = []
         for r in range(rows):
             row = []
             zone_row = []
             for c in range(cols):
-                color = tuple(data.get_at((c, r)))[:3]
+                color = pixels[c, r]
                 if color in ZONE_COLORS:
                     # a zone tile is ground with a zone name
                     row.append("ground")        
