@@ -33,6 +33,7 @@ from common.messages import (
     SpawnBulletMessage,
     WorldStateMessage,
     array_size,
+    check_protocol_version,
     has_named_header,
     TimerUpdateMessage,
 )
@@ -132,7 +133,8 @@ class Protocol:
     @staticmethod
     def _parse_message(connection, from_client: bool) -> Message:
         header = Protocol._receive_exact(connection, HEADER_STRUCT.size)
-        (message_type_value,) = HEADER_STRUCT.unpack(header)
+        version, message_type_value = HEADER_STRUCT.unpack(header)
+        check_protocol_version(version)
 
         try:
             message_type = MessageType(message_type_value)
