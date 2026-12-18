@@ -1,0 +1,8 @@
+{"zones": [
+  {"name": "bedroom", "color": [255, 255, 0],
+   "props": {"BLUE_BED": [0, 1], "RED_BED": [0, 1], "BLUE_LAMP": [1, 2], "CHEST": 1}},
+  {"name": "dining", "color": [255, 0, 255],
+   "props": {"BIG_TABLE": 1, "CHAIR": [2, 4], "SHELF": [0, 1]}},
+  {"name": "garden", "color": [0, 255, 255],
+   "props": {"BLUE_FLOWER_POT": [1, 3], "SUNFLOWER_POT": [1, 3], "SMALL_PLANT_POT": [0, 2]}}
+]}
