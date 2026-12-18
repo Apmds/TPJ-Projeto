@@ -55,6 +55,8 @@ class InputMap:
         """Replace `old` with `new`, in the same place. Raises ValueError if the action doesn't have `old`."""
         bindings = self._bindings[action]
         index = bindings.index(old)
+        if old == new:
+            return
         if new in bindings:
             del bindings[index]
         else:
