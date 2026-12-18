@@ -21,7 +21,6 @@ from common.prop_types import PROP_TYPES
 from common.rules import can_shoot, is_frozen
 from pathlib import Path
 from common.map_data import MapData
-from common.zones import ZONES
 from common.timer import Timer
 
 MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
@@ -265,7 +264,7 @@ class GameState:
         props = []
         # the space taken by the props already placed, used to keep them apart
         footprints = []
-        for zone in ZONES.values():
+        for zone in self.map.zone_types.values():
             if not self.map.zone_tiles(zone.name):
                 logging.warning(f"Zone {zone.name} is not painted on the map")
                 continue
