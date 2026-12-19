@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "projeto-tpj"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["pygame-ce>=2.5"]
+dependencies = ["pygame-ce>=2.5", "pillow>=11"]
 
 # Install once per venv, from the project root:
 #     pip install -e .
