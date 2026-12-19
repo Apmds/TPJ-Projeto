@@ -71,7 +71,7 @@ class Gun:
 
     @property
     def position(self) -> Vector2:
-        return self.owner.position + self.direction * ORBIT_RADIUS
+        return self.owner.draw_position + self.direction * ORBIT_RADIUS
 
     @property
     def muzzle(self) -> Vector2:

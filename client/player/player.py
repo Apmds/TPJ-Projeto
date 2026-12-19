@@ -1,3 +1,5 @@
+import math
+
 import pygame
 
 from client.animation.animation import Animation
@@ -17,6 +19,13 @@ SHEET_ROWS = 4  # rows: down, up, left, right
 SHEET_COLS = 4  # cols: idle1, idle2, running1, running2
 DIRECTIONS = ("down", "up", "left", "right")
 ANIM_FPS = 4
+
+# A server correction (see GameWorld.apply_world_state) isn't drawn as a jump:
+# the jump becomes a drawing offset that fades out, mostly gone after
+# CORRECTION_SMOOTH_TIME. Longer than CORRECTION_SNAP_DISTANCE (a spawn, a
+# teleport), the player is drawn at the new position at once.
+CORRECTION_SMOOTH_TIME = 0.1
+CORRECTION_SNAP_DISTANCE = 32
 
 
 def _make_animation_player() -> AnimationPlayer:
@@ -69,6 +78,8 @@ class Player:
         self._body: RigidBody | None = None  # set by the GameWorld once the map is loaded
         self.facing = "down"
         self._last_pos = self.position
+        # drawn at position + draw_offset; the offset fades out (see smooth_correction)
+        self.draw_offset = pygame.Vector2()
         self.animation_player = _make_animation_player()
         self.morph_animation_player: AnimationPlayer | None = None  # prop sprite while morphed
         self.gun = None
@@ -173,6 +184,19 @@ class Player:
             self._body.position = position
 
     @property
+    def draw_position(self) -> pygame.Vector2:
+        """Where the player is drawn: its position, plus what's left of a smoothed correction."""
+        return self.position + self.draw_offset
+
+    def smooth_correction(self, drawn_before) -> None:
+        """The player was just moved by a server correction: keep drawing it
+        at `drawn_before` and slide to the new position as the offset fades."""
+        offset = pygame.Vector2(drawn_before) - self.position
+        if offset.length() > CORRECTION_SNAP_DISTANCE:
+            offset = pygame.Vector2()
+        self.draw_offset = offset
+
+    @property
     def morphed(self) -> bool:
         return self._data.morphed
 
@@ -206,10 +230,10 @@ class Player:
 
     def draw(self):
         if self.morph_animation_player is not None:
-            self.morph_animation_player.draw(self.position)
+            self.morph_animation_player.draw(self.draw_position)
             return
 
-        self.animation_player.draw(self.position)
+        self.animation_player.draw(self.draw_position)
         if self.gun is not None:
             self.gun.draw()
 
@@ -231,6 +255,7 @@ class Player:
             event = "stop"
         self.fsm.update(event, self)
         self._update_animation(dt)
+        self.draw_offset *= math.exp(-dt / CORRECTION_SMOOTH_TIME)
 
     def _update_animation(self, dt: float) -> None:
         # Local player: use input. Remote players: infer from position change since last update.

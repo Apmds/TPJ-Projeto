@@ -142,7 +142,7 @@ class GameWorld:
 
     def update_camera(self, dt: float) -> None:
         smoothing = 1 - math.exp(-self.camera_follow_speed * dt)
-        self.camera.follow(self.player.position, smoothing)
+        self.camera.follow(self.player.draw_position, smoothing)
 
     def handle_message_event(self, event: Event) -> bool:
         message = event.get("message")
@@ -277,6 +277,7 @@ class GameWorld:
         self.server_tick = message.tick
         self.acked_input_seq = message.last_input_seq
 
+        drawn_before = self.player.draw_position
         local_state_received = False
         for state in message.players:
             if state.name == self.player.name:
@@ -290,6 +291,7 @@ class GameWorld:
         
         if local_state_received:
             self.reconcile_local_player(message.last_input_seq)
+            self.player.smooth_correction(drawn_before)
 
     def reconcile_local_player(self, acked_seq: int) -> None:
         """Replay the inputs after `acked_seq` on top of the server's state just applied."""
@@ -305,18 +307,22 @@ class GameWorld:
         self.replay_inputs(inputs)
 
     def replay_inputs(self, inputs) -> None:
-        """Freeze everything except the player and step its body once per input.
+        """Re-simulate our player and the props one step per input, from the server's state.
         Afterwards our current input and morph are put back."""
         player, body = self.player, self.player.body
         world = self.physics.world
         dt = self.physics.dt
-        others = [
+        # Freeze other players (replaying them means guessing their input, so they
+        # jump back when they turn) and bullets (their hit hook doesn't run here)
+        frozen = [
             other for other in world.bodies
-            if other is not body and other.kind is not BodyKind.STATIC and not other.frozen
+            if other is not body
+            and other.collider.layer & (Layer.PLAYER | Layer.BULLET)
+            and not other.frozen
         ]
-        velocities = [pygame.Vector2(other.velocity) for other in others]
+        velocities = [pygame.Vector2(other.velocity) for other in frozen]
         move = (player.data.move_x, player.data.move_y)
-        for other in others:
+        for other in frozen:
             other.frozen = True
         try:
             for pending in inputs:
@@ -327,11 +333,11 @@ class GameWorld:
         finally:
             player.data.move_x, player.data.move_y = move
             set_player_morph(body, player.morph_type)
-            # Unfreeze everyone else and restore their velocities
-            for other, velocity in zip(others, velocities):
+            # Unfreeze and restore their velocities
+            for other, velocity in zip(frozen, velocities):
                 other.frozen = False
                 other.velocity = velocity
-        player.data.x, player.data.y = body.position
+        self._sync_bodies(dt)
 
     def apply_bullet_states(self, players: list[PlayerState], states: list[BulletState]) -> None:
         """Match the server's bullets: snap known ones, adopt our own local bullet
