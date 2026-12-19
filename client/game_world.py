@@ -1,4 +1,5 @@
 import math
+from collections.abc import Callable
 from random import randint
 
 import pygame
@@ -21,7 +22,7 @@ from common.map_data import MapData
 from common.movement import apply_player_drive
 from common.physics.body import BodyKind, RigidBody
 from common.physics.collider import Layer
-from common.physics.entities import make_player_body, make_prop_body
+from common.physics.entities import make_player_body, make_prop_body, set_player_morph
 from common.physics.map_colliders import build_map_colliders
 from common.physics.shapes import Circle
 from common.physics.world import PhysicsServer, PhysicsWorld
@@ -60,6 +61,10 @@ class GameWorld:
         # latest WORLD_STATE applied: its tick, and the last input of ours the server had applied
         self.server_tick: int | None = None
         self.acked_input_seq = 0
+        # Set by the GameMenu when online: forgets the inputs the server has
+        # applied and returns the rest, oldest first (NetworkClient.acknowledge_inputs).
+        # They are replayed on top of every world state (see reconcile_local_player).
+        self.acknowledge_inputs: Callable[[int], list] | None = None
         self.player = Player(
             randint(100, 1180),
             randint(100, 620),
@@ -137,7 +142,7 @@ class GameWorld:
 
     def update_camera(self, dt: float) -> None:
         smoothing = 1 - math.exp(-self.camera_follow_speed * dt)
-        self.camera.follow(self.player.position, smoothing)
+        self.camera.follow(self.player.draw_position, smoothing)
 
     def handle_message_event(self, event: Event) -> bool:
         message = event.get("message")
@@ -263,22 +268,76 @@ class GameWorld:
                 del self.predicted_bullets[shot_seq]
 
     def apply_world_state(self, message: Message) -> None:
-        """Snap every player and prop to the server's state, then keep
-        simulating locally until the next one. States older than the last one
-        applied (reordered datagrams) are ignored."""
+        """Snap every player and prop to the server's state, replay the inputs
+        the server hasn't applied yet on top of it, then keep simulating
+        locally until the next one. States older than the last one applied
+        are ignored."""
         if self.server_tick is not None and message.tick <= self.server_tick:
             return
         self.server_tick = message.tick
         self.acked_input_seq = message.last_input_seq
 
+        drawn_before = self.player.draw_position
+        local_state_received = False
         for state in message.players:
             if state.name == self.player.name:
                 self.apply_player_state(self.player, state, local=True)
+                local_state_received = True
             else:
                 self.apply_player_state(self.get_player(state.name), state, local=False)
         for state in message.props:
             self.apply_prop_state(state)
         self.apply_bullet_states(message.players, message.bullets)
+        
+        if local_state_received:
+            self.reconcile_local_player(message.last_input_seq)
+            self.player.smooth_correction(drawn_before)
+
+    def reconcile_local_player(self, acked_seq: int) -> None:
+        """Replay the inputs after `acked_seq` on top of the server's state just applied."""
+        if self.acknowledge_inputs is None:
+            return
+        inputs = self.acknowledge_inputs(acked_seq)
+
+        # Missing inputs means that the replay would not be exact, so no reconciliation
+        if not inputs or inputs[0].seq != acked_seq + 1:
+            return
+        if self.physics is None or self.player.body is None or self.player.is_dead:
+            return
+        self.replay_inputs(inputs)
+
+    def replay_inputs(self, inputs) -> None:
+        """Re-simulate our player and the props one step per input, from the server's state.
+        Afterwards our current input and morph are put back."""
+        player, body = self.player, self.player.body
+        world = self.physics.world
+        dt = self.physics.dt
+        # Freeze other players (replaying them means guessing their input, so they
+        # jump back when they turn) and bullets (their hit hook doesn't run here)
+        frozen = [
+            other for other in world.bodies
+            if other is not body
+            and other.collider.layer & (Layer.PLAYER | Layer.BULLET)
+            and not other.frozen
+        ]
+        velocities = [pygame.Vector2(other.velocity) for other in frozen]
+        move = (player.data.move_x, player.data.move_y)
+        for other in frozen:
+            other.frozen = True
+        try:
+            for pending in inputs:
+                player.data.move_x, player.data.move_y = pending.move_x, pending.move_y
+                set_player_morph(body, pending.morph_type)
+                apply_player_drive(body, player.data, dt)
+                world.step(dt)
+        finally:
+            player.data.move_x, player.data.move_y = move
+            set_player_morph(body, player.morph_type)
+            # Unfreeze and restore their velocities
+            for other, velocity in zip(frozen, velocities):
+                other.frozen = False
+                other.velocity = velocity
+        self._sync_bodies(dt)
 
     def apply_bullet_states(self, players: list[PlayerState], states: list[BulletState]) -> None:
         """Match the server's bullets: snap known ones, adopt our own local bullet

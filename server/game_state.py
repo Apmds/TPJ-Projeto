@@ -1,6 +1,7 @@
 import math
 import random
 import logging
+from collections import deque
 from typing import NamedTuple
 
 import pygame
@@ -30,6 +31,10 @@ SPAWN_TRIES = 100     # attempts to find a free spot for each player
 BULLET_DAMAGE = 1     # hp a bullet takes from the player it hits
 MISS_PENALTY = 1      # hp the shooter loses when their bullet hits a wall or a prop
 TIMER_SEND_INTERVAL = 1.0   # seconds between timer messages to the clients
+# Inputs a client can have waiting. Clients send one per frame and the server uses
+# one per tick, so the queue stays short; past this the oldest are skipped, so a
+# client whose inputs bunched up isn't left behind for good.
+MAX_QUEUED_INPUTS = 4
 
 class ServerBullet(NamedTuple):
     data: BulletData
@@ -37,11 +42,48 @@ class ServerBullet(NamedTuple):
     shooter: Connection
 
 
+class InputQueue:
+    """A client's inputs waiting to be used, oldest first: the server uses
+    exactly one per physics tick, like the client does one per frame, so its
+    state after input N is the client's prediction after input N (the client
+    replays its later inputs on top of it).
+
+    Inputs older than the newest one queued (reordered or repeated datagrams)
+    are dropped. Past `max_size`, the oldest are skipped.
+    """
+
+    def __init__(self, max_size: int = MAX_QUEUED_INPUTS):
+        self.max_size = max_size
+        self.last_seq = 0  # sequence number of the newest input queued
+        self._inputs: deque[PlayerInputMessage] = deque()
+
+    def __len__(self) -> int:
+        return len(self._inputs)
+
+    def push(self, message: PlayerInputMessage) -> None:
+        if message.input_seq <= self.last_seq:
+            return
+        self.last_seq = message.input_seq
+        self._inputs.append(message)
+        while len(self._inputs) > self.max_size:
+            self._inputs.popleft()
+
+    def pop(self) -> PlayerInputMessage | None:
+        """The next input to use, or None if none came in time."""
+        return self._inputs.popleft() if self._inputs else None
+
+    def clear(self) -> None:
+        """Forget the waiting inputs (new round). last_seq is kept, so old
+        inputs still arriving are dropped."""
+        self._inputs.clear()
+
+
 class GameState:
     """Shared game data (players, props) and helpers to broadcast it."""
 
     def __init__(self):
         self.players: dict[Connection, PlayerData] = {}
+        self.input_queues: dict[Connection, InputQueue] = {}
         self.map_request_id = 1
         # the props are created at the start of every round
         self.props: list[PropData] = []
@@ -50,6 +92,7 @@ class GameState:
         # round; after every step they are copied into the PlayerData/PropData.
         # Player and prop bodies only exist during a round.
         self.physics = PhysicsServer(PhysicsWorld())
+        self.physics.pre_step.append(self._use_queued_inputs)
         self.physics.pre_step.append(self._drive_players)
         self.physics.post_step.append(self._sync_bodies)
         self.physics.post_step.append(self._update_bullets)
@@ -80,11 +123,13 @@ class GameState:
     def add_player(self, conn: Connection, name) -> None:
         # the real spawn happens at the start of the round (spawn_players)
         self.players[conn] = PlayerData(name, 0, 0)
+        self.input_queues[conn] = InputQueue()
 
     def remove_player(self, conn: Connection) -> PlayerData | None:
         body = self.player_bodies.pop(conn, None)
         if body is not None:
             self.physics.world.remove_body(body)
+        self.input_queues.pop(conn, None)
         return self.players.pop(conn, None)
 
     def unready_all(self) -> None:
@@ -105,8 +150,22 @@ class GameState:
         player_list = [(player.name, player.ready) for player in self.players.values()]
         self.broadcast(Protocol.player_list_update(player_list))
 
+    def queue_player_input(self, sender: Connection, message: PlayerInputMessage) -> None:
+        """Keep a client's input until a tick uses it (see InputQueue)."""
+        queue = self.input_queues.get(sender)
+        if queue is not None:
+            queue.push(message)
+
+    def _use_queued_inputs(self, dt: float) -> None:
+        """Before a step: every player takes their next input. A player whose
+        input didn't come in time keeps the last one."""
+        for conn, queue in self.input_queues.items():
+            message = queue.pop()
+            if message is not None:
+                self.apply_player_input(conn, message)
+
     def apply_player_input(self, sender: Connection, message: PlayerInputMessage) -> None:
-        """Take a client's input (move direction, morph, aim). Inputs older than the
+        """Use a client's input now (move direction, morph, aim). Inputs older than the
         last one applied (reordered datagrams) are ignored.
 
         A dead player's input is only acknowledged (input_seq), not applied: they
@@ -333,6 +392,7 @@ class GameState:
 
         player = self.players[conn]
         player.reset_for_round()
+        self.input_queues[conn].clear()  # inputs sent before the round must not be used in it
         body = make_player_body((player.x, player.y), owner=player)
         set_player_morph(body, player.morph_type)
         for _ in range(SPAWN_TRIES):
