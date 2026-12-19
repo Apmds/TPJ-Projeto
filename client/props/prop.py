@@ -1,9 +1,9 @@
-import pygame
-
-from common.prop_data import PropData
-from common.prop_types import PropType, PropTypeId
 from client.animation.animation_player import AnimationPlayer
 from client.animation.animation import Animation
+from common.prop_data import PropData
+from common.prop_types import PropType, PropTypeId
+from common.vector import Vec2
+import pygame
 
 PROPS_DIR = "props"
 
@@ -54,9 +54,9 @@ class Prop:
         return self.data.type
 
     @property
-    def pos(self) -> pygame.Vector2:
+    def pos(self) -> Vec2:
         """Center of the prop."""
-        return pygame.Vector2(self.data.x, self.data.y)
+        return Vec2(self.data.x, self.data.y)
 
     @pos.setter
     def pos(self, position) -> None:
@@ -64,8 +64,8 @@ class Prop:
         self.data.y = position.y
 
     @property
-    def size(self) -> pygame.Vector2:
-        return pygame.Vector2(self.type.size)
+    def size(self) -> Vec2:
+        return Vec2(self.type.size)
 
     @property
     def rect(self) -> pygame.Rect:
@@ -73,8 +73,8 @@ class Prop:
         rect.center = (int(self.data.x), int(self.data.y))
         return rect
 
-    def distance_to(self, position: pygame.Vector2) -> float:
-        return self.pos.distance_to(position)
+    def distance_to(self, position: Vec2) -> float:
+        return (self.pos - position).length()
 
     def update(self, dt: float) -> None:
         self.animation_player.update(dt)

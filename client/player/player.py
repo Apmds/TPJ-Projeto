@@ -1,7 +1,5 @@
 import math
 
-import pygame
-
 from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
 from client.event_manager import Event, EventManager, EventType
@@ -13,6 +11,7 @@ from common.physics.entities import set_player_morph
 from common.messages import PlayerRole
 from common.player_data import PlayerData
 from common.prop_types import PropTypeId, get_prop_type
+from common.vector import Vec2
 
 SPRITESHEET = "player/player_spritesheet.png"
 SHEET_ROWS = 4  # rows: down, up, left, right
@@ -65,7 +64,7 @@ class DeadState(State):
 
     def enter(self, player):
         super().enter(player)
-        player.move_dir = pygame.Vector2()
+        player.move_dir = Vec2()
         player.current_speed = 0
 
 
@@ -79,7 +78,7 @@ class Player:
         self.facing = "down"
         self._last_pos = self.position
         # drawn at position + draw_offset; the offset fades out (see smooth_correction)
-        self.draw_offset = pygame.Vector2()
+        self.draw_offset = Vec2()
         self.animation_player = _make_animation_player()
         self.morph_animation_player: AnimationPlayer | None = None  # prop sprite while morphed
         self.gun = None
@@ -117,8 +116,8 @@ class Player:
         return self._data
 
     @property
-    def move_dir(self) -> pygame.Vector2:
-        return pygame.Vector2(self._data.move_x, self._data.move_y)
+    def move_dir(self) -> Vec2:
+        return Vec2(self._data.move_x, self._data.move_y)
 
     @move_dir.setter
     def move_dir(self, direction) -> None:
@@ -170,8 +169,8 @@ class Player:
             set_player_morph(body, self.morph_type)
 
     @property
-    def position(self) -> pygame.Vector2:
-        return pygame.Vector2(self._data.x, self._data.y)
+    def position(self) -> Vec2:
+        return Vec2(self._data.x, self._data.y)
 
     @position.setter
     def position(self, position) -> None:
@@ -184,16 +183,16 @@ class Player:
             self._body.position = position
 
     @property
-    def draw_position(self) -> pygame.Vector2:
+    def draw_position(self) -> Vec2:
         """Where the player is drawn: its position, plus what's left of a smoothed correction."""
         return self.position + self.draw_offset
 
     def smooth_correction(self, drawn_before) -> None:
         """The player was just moved by a server correction: keep drawing it
         at `drawn_before` and slide to the new position as the offset fades."""
-        offset = pygame.Vector2(drawn_before) - self.position
+        offset = Vec2(drawn_before) - self.position
         if offset.length() > CORRECTION_SNAP_DISTANCE:
-            offset = pygame.Vector2()
+            offset = Vec2()
         self.draw_offset = offset
 
     @property

@@ -1,6 +1,7 @@
 import pygame
-from pygame import Vector2
 from pygame.typing import Point
+
+from common.vector import Vec2
 
 
 class Camera:
@@ -12,8 +13,8 @@ class Camera:
 
     def __init__(self, screen_size: Point, position: Point = (0, 0), zoom: float = 1.0,
                  min_zoom: float = 0.25, max_zoom: float = 4.0):
-        self.screen_size = Vector2(screen_size)
-        self.position = Vector2(position)
+        self.screen_size = Vec2(screen_size)
+        self.position = Vec2(position)
         self.min_zoom = min_zoom
         self.max_zoom = max_zoom
         self.__zoom = 1.0
@@ -36,18 +37,18 @@ class Camera:
         self.__zoom = max(self.min_zoom, min(self.max_zoom, value))
 
     def move(self, offset: Point) -> None:
-        self.position += Vector2(offset)
+        self.position += Vec2(offset)
 
     def follow(self, target: Point, smoothing: float = 1.0) -> None:
         """Move toward `target`. smoothing=1 snaps; smaller values lag behind (call every frame)."""
-        self.position += (Vector2(target) - self.position) * smoothing
+        self.position += (Vec2(target) - self.position) * smoothing
 
-    def world_to_screen(self, pos: Point) -> Vector2:
-        return (Vector2(pos) - self.position) * self.zoom + self.screen_size / 2
+    def world_to_screen(self, pos: Point) -> Vec2:
+        return (Vec2(pos) - self.position) * self.zoom + self.screen_size / 2
 
-    def screen_to_world(self, pos: Point) -> Vector2:
+    def screen_to_world(self, pos: Point) -> Vec2:
         """Inverse of world_to_screen. Use with the mouse position to pick things in the world."""
-        return (Vector2(pos) - self.screen_size / 2) / self.zoom + self.position
+        return (Vec2(pos) - self.screen_size / 2) / self.zoom + self.position
 
     def visible_rect(self) -> pygame.Rect:
         """The part of the world currently on screen."""

@@ -2,9 +2,8 @@ import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from pygame import Vector2
-
 from common.rules import can_shoot, is_frozen
+from common.vector import Vec2
 
 from client.game_world import GameWorld
 from client.player.player import Player
@@ -24,26 +23,26 @@ class MoveCommand(Command):
     so it is snapped to the nearest of the 8 directions.
     """
 
-    direction: Vector2
+    direction: Vec2
 
     def execute(self, world: GameWorld, player: Player) -> None:
         if is_frozen(world.phase, player.data):
-            player.move_dir = Vector2()
+            player.move_dir = Vec2()
         else:
             player.move_dir = snap_to_8_directions(self.direction)
 
 
-def snap_to_8_directions(direction: Vector2) -> Vector2:
+def snap_to_8_directions(direction: Vec2) -> Vec2:
     if direction.length_squared() < 1e-12:
-        return Vector2()
+        return Vec2()
     eighth = math.pi / 4
     angle = round(math.atan2(direction.y, direction.x) / eighth) * eighth
-    return Vector2(round(math.cos(angle)), round(math.sin(angle)))
+    return Vec2(round(math.cos(angle)), round(math.sin(angle)))
 
 
 @dataclass(frozen=True)
 class AimCommand(Command):
-    direction: Vector2 # zero keeps the current aim
+    direction: Vec2 # zero keeps the current aim
 
     def execute(self, world: GameWorld, player: Player) -> None:
         if player.gun is not None and self.direction.length_squared() > 1e-6:

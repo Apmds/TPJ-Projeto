@@ -3,12 +3,12 @@ from __future__ import annotations
 import math
 
 import pygame
-from pygame import Vector2
 
 from client.event_manager import Event, EventManager, EventType
 from client.renderer import Renderer
 from client.resource_loader import ImageResource, ResourceLoader
 from common.physics.materials import MUZZLE_DISTANCE
+from common.vector import Vec2
 from client.player.player import Player
 
 GUN_IMAGE = "player/gun.png"
@@ -43,14 +43,14 @@ class Gun:
         self.shot_seq = 0  # number of the last shot (16 bit, wraps), see BulletData
 
     @property
-    def direction(self) -> Vector2:
+    def direction(self) -> Vec2:
         """Unit vector the gun points along."""
         angle = self.owner.data.aim_angle
-        return Vector2(math.cos(angle), math.sin(angle))
+        return Vec2(math.cos(angle), math.sin(angle))
 
     @direction.setter
     def direction(self, direction) -> None:
-        direction = Vector2(direction)
+        direction = Vec2(direction)
         self.owner.data.aim_angle = math.atan2(direction.y, direction.x)
 
     @property
@@ -60,7 +60,7 @@ class Gun:
 
     def aim_at(self, target) -> None:
         """Point the gun from the owner toward the world point `target`."""
-        offset = Vector2(target) - self.owner.position
+        offset = Vec2(target) - Vec2(self.owner.position)
         if offset.length_squared() > 1e-6:
             self.direction = offset.normalize()
 
@@ -70,13 +70,13 @@ class Gun:
         return math.degrees(math.atan2(-self.direction.y, self.direction.x))
 
     @property
-    def position(self) -> Vector2:
-        return self.owner.draw_position + self.direction * ORBIT_RADIUS
+    def position(self) -> Vec2:
+        return Vec2(self.owner.draw_position) + self.direction * ORBIT_RADIUS
 
     @property
-    def muzzle(self) -> Vector2:
+    def muzzle(self) -> Vec2:
         """Where bullets come out: the tip of the barrel."""
-        return self.owner.position + self.direction * MUZZLE_DISTANCE
+        return Vec2(self.owner.position) + self.direction * MUZZLE_DISTANCE
 
     def shoot(self) -> None:
         """Fire along the current direction."""
@@ -85,7 +85,7 @@ class Gun:
             "shooter": self.owner.name,
             "shot_seq": self.shot_seq,
             "position": self.muzzle,
-            "direction": Vector2(self.direction),
+            "direction": self.direction,
         }))
 
     def draw(self) -> None:

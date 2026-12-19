@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from pygame import Vector2
-
 from client.renderer import Renderer
 from common.physics import materials
 from common.bullet_data import BulletData
 from common.physics.body import RigidBody
 from common.physics.entities import make_bullet_body
+from common.vector import Vec2
 from client.player.player import Player
 
 BULLET_COLOR = (255, 230, 120)
@@ -30,7 +29,7 @@ class Bullet:
         return self.data.alive
 
     @property
-    def position(self) -> Vector2:
+    def position(self) -> Vec2:
         return self.body.position
 
     def ignores(self, body: RigidBody) -> bool:
