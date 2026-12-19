@@ -3,7 +3,6 @@ from client.animation.animation import Animation
 from common.prop_data import PropData
 from common.prop_types import PropType, PropTypeId
 from common.vector import Vec2
-import pygame
 
 PROPS_DIR = "props"
 
@@ -66,12 +65,6 @@ class Prop:
     @property
     def size(self) -> Vec2:
         return Vec2(self.type.size)
-
-    @property
-    def rect(self) -> pygame.Rect:
-        rect = pygame.Rect((0, 0), self.type.size)
-        rect.center = (int(self.data.x), int(self.data.y))
-        return rect
 
     def distance_to(self, position: Vec2) -> float:
         return (self.pos - position).length()

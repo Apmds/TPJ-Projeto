@@ -13,7 +13,8 @@ class TextBox:
         placeholder: str = "",
         max_length: int = 16,
     ):
-        self.rect = pygame.Rect(position.x, position.y, size.x, size.y)
+        self._position = (int(position.x), int(position.y))
+        self._size = (int(size.x), int(size.y))
         self.placeholder = placeholder
         self.max_length = max_length
         self.text = ""
@@ -35,7 +36,13 @@ class TextBox:
             return False
 
         position = event.get("pos")
-        self.focused = position is not None and self.rect.collidepoint(position)
+        x, y = self._position
+        width, height = self._size
+        self.focused = (
+            position is not None
+            and x <= position[0] < x + width
+            and y <= position[1] < y + height
+        )
         if self.focused:
             self.cursor_position = len(self.text)
             self.event_manager.capture_keyboard(self)
@@ -87,21 +94,29 @@ class TextBox:
     def draw(self) -> None:
         background_color = pygame.Color(35, 35, 35)
         border_color = pygame.Color(255, 255, 255) if self.focused else pygame.Color(100, 100, 100)
-        self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
-        self.renderer.draw_rect(border_color, self.rect.topleft, self.rect.size, width=2, ui=True)
+        x, y = self._position
+        width, height = self._size
+        self.renderer.draw_rect(background_color, (x, y), (width, height), ui=True)
+        self.renderer.draw_rect(border_color, (x, y), (width, height), width=2, ui=True)
 
         displayed_text = self.text or self.placeholder
         text_color = pygame.Color(255, 255, 255) if self.text else pygame.Color(150, 150, 150)
-        text_area = self.rect.inflate(-12, -6)
+        text_area_x = x + 6
+        text_area_y = y + 3
+        text_area_height = height - 6
         text_height = self.font.measure(displayed_text).y
         self.renderer.draw_text(
-            self.font, displayed_text, (text_area.x, text_area.centery - text_height / 2), text_color, ui=True
+            self.font,
+            displayed_text,
+            (text_area_x, text_area_y + text_area_height // 2 - text_height / 2),
+            text_color,
+            ui=True,
         )
 
         if self.focused and (pygame.time.get_ticks() // 500) % 2 == 0:
-            cursor_x = text_area.x + self.font.measure(self.text[: self.cursor_position]).x
+            cursor_x = text_area_x + self.font.measure(self.text[: self.cursor_position]).x
             # 2px-wide cursor bar
-            self.renderer.draw_rect(border_color, (cursor_x - 1, text_area.top), (2, text_area.height), ui=True)
+            self.renderer.draw_rect(border_color, (cursor_x - 1, text_area_y), (2, text_area_height), ui=True)
 
     def update(self) -> None:
         pass
