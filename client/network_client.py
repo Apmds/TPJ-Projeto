@@ -1,10 +1,26 @@
 import select
 import socket
 import time
+from collections import deque
+from typing import NamedTuple
 
 from common.protocol import Connection, Protocol
 from common.messages import Message, MessageType, RegisterResponseCode
 from client.event_manager import Event, EventManager, EventType
+
+# Inputs kept for replay: 1 s at one input per frame. If the server falls further
+# behind, the oldest are dropped and can't be replayed (see acknowledge_inputs).
+MAX_PENDING_INPUTS = 60
+
+
+class PendingInput(NamedTuple):
+    """A player input the server hasn't acknowledged yet, kept to replay on top of the server's state."""
+
+    seq: int
+    move_x: int
+    move_y: int
+    morph_type: int
+
 
 class NetworkClient:
     def __init__(self, player_name: bytes, host="127.0.0.1", port=50007):
@@ -16,6 +32,8 @@ class NetworkClient:
         self.registered = False
         self.ready = False
         self.input_seq = 0  # sequence number of the last PLAYER_INPUT sent
+        # inputs sent but not acknowledged by a world state yet, oldest first
+        self.pending_inputs: deque[PendingInput] = deque(maxlen=MAX_PENDING_INPUTS)
 
         self.connection = Connection(
             socket.socket(socket.AF_INET, socket.SOCK_DGRAM), (host, port)
@@ -62,8 +80,23 @@ class NetworkClient:
                     self.player_name,
                 ),
             )
+            self.pending_inputs.append(
+                PendingInput(self.input_seq, data.move_x, data.move_y, data.morph_type)
+            )
 
         self._receive_messages()
+
+    def acknowledge_inputs(self, acked_seq: int) -> list[PendingInput]:
+        """Forget the inputs the server has applied (seq <= `acked_seq`) and
+        return the rest, oldest first, to replay on top of its state.
+        """
+        while self.pending_inputs and self.pending_inputs[0].seq <= acked_seq:
+            self.pending_inputs.popleft()
+        return list(self.pending_inputs)
+
+    def clear_pending_inputs(self) -> None:
+        """Forget every unacknowledged input."""
+        self.pending_inputs.clear()
 
     def _receive_messages(self) -> None:
         messages = []

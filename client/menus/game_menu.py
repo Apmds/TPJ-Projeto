@@ -26,6 +26,7 @@ class GameMenu(Menu):
         self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), roles)
         self.controller = PlayerController(self.world.player)
         self.network = network if network is not None else NetworkClient(self.player_name)
+        self.network.clear_pending_inputs()  # inputs left over from the last round
         # runs before the GameWorld's handler, which spawns the local bullet
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot, priority=10)
 
