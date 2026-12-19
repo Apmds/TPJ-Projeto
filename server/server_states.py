@@ -43,7 +43,7 @@ class ServerState(State):
             if message.morph_type != PropTypeId.NONE and message.morph_type not in PROP_TYPES:
                 logging.warning(f"Invalid morph type {message.morph_type} from {conn.address}")
                 return None
-            game.apply_player_input(conn, message)
+            game.queue_player_input(conn, message)
         elif message.message_type is MessageType.SPAWN_BULLET:
             game.spawn_bullet(conn, message)  # only works during gameplay, see common.rules
         else:
