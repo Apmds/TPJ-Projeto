@@ -1,6 +1,15 @@
+from typing import Any
+
 from client.event_manager import EventKeys, EventMods, EventMouse
 from client.input.actions import InputAction
-from client.input.bindings import InputBinding, JoyAxisBinding, JoyButtonBinding, KeyBinding, MouseButtonBinding
+from client.input.bindings import (
+    InputBinding,
+    JoyAxisBinding,
+    JoyButtonBinding,
+    KeyBinding,
+    MouseButtonBinding,
+    binding_from_dict,
+)
 from client.input.pad_layouts import PadAxis, PadButton
 
 DEFAULT_BINDINGS: dict[InputAction, tuple[InputBinding, ...]] = {
@@ -64,3 +73,30 @@ class InputMap:
 
     def reset_defaults(self) -> None:
         self._bindings = {action: list(DEFAULT_BINDINGS.get(action, ())) for action in InputAction}
+
+    def to_dict(self) -> dict[str, list[dict[str, Any]]]:
+        """JSON-friendly form: action name -> list of bindings."""
+        return {action.name: [binding.to_dict() for binding in bindings] for action, bindings in self._bindings.items()}
+
+    def load_dict(self, data: dict[str, Any]) -> None:
+        """Replace bindings with `to_dict`'s output. Actions missing from `data` keep their defaults.
+
+        Raises ValueError, KeyError or TypeError if `data` is invalid, and then nothing changes.
+        """
+        if not isinstance(data, dict):
+            raise TypeError(f"input map must be an object, got {data!r}")
+        loaded: dict[InputAction, list[InputBinding]] = {}
+        for name, entries in data.items():
+            if name not in InputAction.__members__:
+                continue  # action that no longer exists
+            if not isinstance(entries, list):
+                raise TypeError(f"bindings of {name} must be a list, got {entries!r}")
+            bindings: list[InputBinding] = []
+            for entry in entries:
+                binding = binding_from_dict(entry)
+                if binding not in bindings:
+                    bindings.append(binding)
+            loaded[InputAction[name]] = bindings
+
+        self.reset_defaults()
+        self._bindings.update(loaded)

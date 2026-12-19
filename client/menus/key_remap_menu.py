@@ -3,6 +3,7 @@ import pygame
 from client.input.actions import InputAction
 from client.input.bindings import (InputBinding, JoyAxisBinding, JoyButtonBinding)
 from client.input.input_handler import InputHandler
+from client.input.input_settings import save_input_map
 from client.menus.menu import Menu
 from client.renderer import Font
 from client.ui.button import Button
@@ -110,6 +111,7 @@ class KeyRemapMenu(Menu):
                     return
 
                 self.input_map.rebind(action, old_binding, new_binding)
+                save_input_map(self.input_map)
                 self.listening_button = None
                 self.status = ""
                 self.build_rows()
@@ -122,6 +124,7 @@ class KeyRemapMenu(Menu):
             self.listening_button = None
             self.status = ""
             self.input_map.reset_defaults()
+            save_input_map(self.input_map)
             self.build_rows()
             return True
 
