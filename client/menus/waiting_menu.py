@@ -93,8 +93,8 @@ class WaitingMenu(Menu):
 
     def update(self):
         ready_button = self.buttons[1]
-        ready_button.rect.topleft = (
-            (self.renderer.display.width - ready_button.rect.width) / 2,
+        ready_button.position = (
+            (self.renderer.display.width - ready_button.width) / 2,
             180 + max(len(self.players), 1) * 40 + 20,
         )
         for button in self.buttons:

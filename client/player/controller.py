@@ -1,5 +1,3 @@
-import pygame
-
 from common.vector import Vec2
 
 from client.input.actions import InputAction
@@ -37,5 +35,5 @@ class PlayerController:
             return self._axis_vector(
                 InputAction.AIM_LEFT, InputAction.AIM_RIGHT, InputAction.AIM_UP, InputAction.AIM_DOWN,
             )
-        mouse = Renderer.get_instance().screen_to_world(pygame.mouse.get_pos())
+        mouse = Renderer.get_instance().screen_to_world(self.input.mouse_position())
         return Vec2(mouse) - Vec2(self.player.position)

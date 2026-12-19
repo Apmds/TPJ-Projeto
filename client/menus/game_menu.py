@@ -50,7 +50,7 @@ class GameMenu(Menu):
         for button in self.buttons:
             button.draw()
 
-        top_row_y = self.buttons[0].rect.centery
+        top_row_y = self.buttons[0].center_y
         display_width = self.renderer.display.width
         timer_rect = pygame.Rect((0, 0), self.timer_panel_size)
         timer_rect.center = (display_width // 2, top_row_y)
