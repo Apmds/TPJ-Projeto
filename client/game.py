@@ -6,6 +6,7 @@ from client.menus.key_remap_menu import KeyRemapMenu
 from client.debug_overlay import DebugOverlay
 from client.event_manager import Event, EventManager, EventType
 from client.input.input_handler import InputHandler
+from client.input.input_settings import load_input_map
 from client.renderer import Renderer
 
 class Game:
@@ -23,6 +24,7 @@ class Game:
         self.event_manager.register_handler(EventType.GAME_STARTED, self.handle_game_started)
         self.event_manager.register_handler(EventType.GAME_ENDED, self.handle_game_ended)
         self.input_handler = InputHandler.get_instance()
+        load_input_map(self.input_handler.input_map)
 
         self.debug_overlay = DebugOverlay.get_instance()
         self.debug_overlay.add_section("Game", self.debug_lines)
