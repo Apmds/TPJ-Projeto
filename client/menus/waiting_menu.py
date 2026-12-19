@@ -1,5 +1,3 @@
-import pygame
-
 from common.messages import MessageType, PlayerRole
 from client.event_manager import Event, EventManager, EventType
 from client.network_client import NetworkClient
@@ -40,7 +38,7 @@ class WaitingMenu(Menu):
         back_button_height = 50
         self.buttons = [
             Button(
-                pygame.Color(0, 255, 0),
+                (0, 255, 0),
                 "Back",
                 Vec2(
                     (display_width - back_button_width) / 2,
@@ -49,7 +47,7 @@ class WaitingMenu(Menu):
                 Vec2(back_button_width, back_button_height),
             ),
             Button(
-                pygame.Color(0, 255, 0),
+                (0, 255, 0),
                 "Ready",
                 Vec2((display_width - 120) / 2, 240),
                 Vec2(120, 50),
@@ -62,7 +60,7 @@ class WaitingMenu(Menu):
             self.title_font,
             "Waiting room",
             (self.renderer.display.width / 2, 60),
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -73,7 +71,7 @@ class WaitingMenu(Menu):
                 self.content_font,
                 f"{winner}s win!",
                 (self.renderer.display.width / 2, 100),
-                pygame.Color(220, 185, 138),
+                (220, 185, 138),
                 centered=True,
                 ui=True,
             )
@@ -84,7 +82,7 @@ class WaitingMenu(Menu):
                 self.content_font,
                 f"{name}: {status}",
                 (self.renderer.display.width / 2, 180 + index * 40),
-                pygame.Color(255, 255, 255),
+                (255, 255, 255),
                 centered=True,
                 ui=True,
             )

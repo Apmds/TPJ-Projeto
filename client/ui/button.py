@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import ClassVar
 
 import pygame
+from pygame.typing import ColorLike
 
 from client.input.input_handler import InputHandler
 from client.event_manager import Event, EventManager, EventMouse, EventType
@@ -92,7 +93,7 @@ class ButtonStyle:
 class Button:
     def __init__(
         self,
-        color: pygame.Color,
+        color: ColorLike,
         text: str,
         position: Vec2,
         size: Vec2,

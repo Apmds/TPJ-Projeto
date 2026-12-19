@@ -1,6 +1,5 @@
 from .menu import Menu
 from client.ui.button import Button
-import pygame
 
 from client.renderer import Font
 from common.vector import Vec2
@@ -18,19 +17,19 @@ class MainMenu(Menu):
 
         self.buttons = [
             Button(
-                pygame.color.Color(0, 255, 0),
+                (0, 255, 0),
                 "Play",
                 Vec2(button_x, first_button_y),
                 Vec2(button_width, button_height),
             ),
             Button(
-                pygame.color.Color(0, 255, 0),
+                (0, 255, 0),
                 "Options",
                 Vec2(button_x, first_button_y + button_height + button_spacing),
                 Vec2(button_width, button_height),
             ),
             Button(
-                pygame.color.Color(0, 255, 0),
+                (0, 255, 0),
                 "Quit",
                 Vec2(button_x, first_button_y + 2 * (button_height + button_spacing)),
                 Vec2(button_width, button_height),
@@ -43,7 +42,7 @@ class MainMenu(Menu):
             self.title_font,
             "Hidey Pew-Pew",
             (self.renderer.display.width / 2, 100),
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )

@@ -34,7 +34,7 @@ class GameMenu(Menu):
 
         self.buttons = [
             Button(
-                pygame.color.Color(0, 255, 0),
+                (0, 255, 0),
                 "Back",
                 Vec2(20, 20),
                 Vec2(85, 45),
@@ -42,9 +42,9 @@ class GameMenu(Menu):
         ]
 
     def draw(self):
-        self.renderer.draw_text(self.title_font, "This is the game", (1280/2, 720/2), pygame.Color(255, 0, 0), ui=True)
+        self.renderer.draw_text(self.title_font, "This is the game", (1280/2, 720/2), (255, 0, 0), ui=True)
 
-        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (1280/2 - 50, 100), pygame.Color(255, 255, 255), ui=True)
+        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (1280/2 - 50, 100), (255, 255, 255), ui=True)
 
         self.world.draw(self.player_name.decode("utf-8"))
 
@@ -60,7 +60,7 @@ class GameMenu(Menu):
             self.hud_font,
             self.timer_text(),
             self.panel.content_rect(timer_rect).center,
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -73,7 +73,7 @@ class GameMenu(Menu):
             self.hud_font,
             hp_text,
             self.panel.content_rect(hp_rect).center,
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )

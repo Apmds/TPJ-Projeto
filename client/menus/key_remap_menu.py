@@ -1,5 +1,3 @@
-import pygame
-
 from client.input.actions import InputAction
 from client.input.bindings import (InputBinding, JoyAxisBinding, JoyButtonBinding)
 from client.input.input_handler import InputHandler
@@ -29,7 +27,7 @@ class KeyRemapMenu(Menu):
 
     def button(self, text: str, width: int, height: int) -> Button:
         return Button(
-            pygame.Color(0, 255, 0),
+            (0, 255, 0),
             text,
             Vec2(0, 0),
             Vec2(width, height),
@@ -135,7 +133,7 @@ class KeyRemapMenu(Menu):
             self.title_font,
             "Key bindings",
             (center_x, 58),
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -143,7 +141,7 @@ class KeyRemapMenu(Menu):
             self.hint_font,
             "Select a binding and press the input you want. Press escape to cancel.",
             (center_x, 98),
-            pygame.Color(230, 230, 230),
+            (230, 230, 230),
             centered=True,
             ui=True,
         )
@@ -152,7 +150,7 @@ class KeyRemapMenu(Menu):
             self.hint_font,
             "Keyboard / Mouse",
             (center_x - 106, 140),
-            pygame.Color(230, 230, 230),
+            (230, 230, 230),
             centered=True,
             ui=True,
         )
@@ -160,7 +158,7 @@ class KeyRemapMenu(Menu):
             self.hint_font,
             "Controller",
             (center_x + 329, 140),
-            pygame.Color(230, 230, 230),
+            (230, 230, 230),
             centered=True,
             ui=True,
         )
@@ -171,7 +169,7 @@ class KeyRemapMenu(Menu):
                 self.label_font,
                 action.name.replace("_", " ").title(),
                 (label_x, 178 + index * 42),
-                pygame.Color(255, 255, 255),
+                (255, 255, 255),
                 ui=True,
             )
 
@@ -180,7 +178,7 @@ class KeyRemapMenu(Menu):
                 self.status_font,
                 self.status,
                 (center_x, self.renderer.display.height - 102),
-                pygame.Color(255, 240, 120),
+                (255, 240, 120),
                 centered=True,
                 ui=True,
             )

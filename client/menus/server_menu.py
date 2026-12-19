@@ -1,7 +1,5 @@
 import ipaddress
 
-import pygame
-
 from client.renderer import Font
 from client.ui.button import Button
 from client.ui.text_box import TextBox
@@ -44,7 +42,7 @@ class ServerMenu(Menu):
 
         self.buttons = [
             Button(
-                pygame.Color(0, 255, 0),
+                (0, 255, 0),
                 "Join",
                 Vec2(
                     (display_width - join_button_width) / 2,
@@ -53,7 +51,7 @@ class ServerMenu(Menu):
                 Vec2(join_button_width, join_button_height),
             ),
             Button(
-                pygame.Color(0, 255, 0),
+                (0, 255, 0),
                 "Back",
                 Vec2(
                     (display_width - back_button_width) / 2,
@@ -91,7 +89,7 @@ class ServerMenu(Menu):
             self.title_font,
             "Join server",
             (self.renderer.display.width / 2, 60),
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -104,7 +102,7 @@ class ServerMenu(Menu):
                 self.error_font,
                 self.error_message,
                 (self.renderer.display.width / 2, 285),
-                pygame.Color(255, 80, 80),
+                (255, 80, 80),
                 centered=True,
                 ui=True,
             )

@@ -92,15 +92,15 @@ class TextBox:
         return True
 
     def draw(self) -> None:
-        background_color = pygame.Color(35, 35, 35)
-        border_color = pygame.Color(255, 255, 255) if self.focused else pygame.Color(100, 100, 100)
+        background_color = (35, 35, 35)
+        border_color = (255, 255, 255) if self.focused else (100, 100, 100)
         x, y = self._position
         width, height = self._size
         self.renderer.draw_rect(background_color, (x, y), (width, height), ui=True)
         self.renderer.draw_rect(border_color, (x, y), (width, height), width=2, ui=True)
 
         displayed_text = self.text or self.placeholder
-        text_color = pygame.Color(255, 255, 255) if self.text else pygame.Color(150, 150, 150)
+        text_color = (255, 255, 255) if self.text else (150, 150, 150)
         text_area_x = x + 6
         text_area_y = y + 3
         text_area_height = height - 6
