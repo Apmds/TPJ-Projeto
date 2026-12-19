@@ -11,6 +11,7 @@ from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Butto
 import pygame
 
 from common.messages import GamePhase
+from common.vector import Vec2
 
 class GameMenu(Menu):
     def __init__(self, player_name="Player", network=None, roles=None):
@@ -35,8 +36,8 @@ class GameMenu(Menu):
             Button(
                 pygame.color.Color(0, 255, 0),
                 "Back",
-                pygame.Vector2(20, 20),
-                pygame.Vector2(85, 45),
+                Vec2(20, 20),
+                Vec2(85, 45),
             )
         ]
 

@@ -2,13 +2,14 @@ import pygame
 
 from client.event_manager import Event, EventManager, EventType, EventKeys
 from client.renderer import Font, Renderer
+from common.vector import Vec2
 
 
 class TextBox:
     def __init__(
         self,
-        position: pygame.Vector2,
-        size: pygame.Vector2,
+        position: Vec2,
+        size: Vec2,
         placeholder: str = "",
         max_length: int = 16,
     ):

@@ -6,6 +6,7 @@ from client.input.input_handler import InputHandler
 from client.menus.menu import Menu
 from client.renderer import Font
 from client.ui.button import Button
+from common.vector import Vec2
 
 
 class KeyRemapMenu(Menu):
@@ -30,8 +31,8 @@ class KeyRemapMenu(Menu):
         return Button(
             pygame.Color(0, 255, 0),
             text,
-            pygame.Vector2(0, 0),
-            pygame.Vector2(width, height),
+            Vec2(0, 0),
+            Vec2(width, height),
             font_size=26,
         )
 
@@ -84,15 +85,15 @@ class KeyRemapMenu(Menu):
                 _, binding = self.binding_buttons[button]
                 column = "controller" if isinstance(binding, (JoyButtonBinding, JoyAxisBinding)) else "keyboard"
                 button_index = column_indices[column]
-                button.position = pygame.Vector2(
+                button.position = Vec2(
                     column_starts[column] + button_index * 198,
                     row_top + row_index * row_height,
                 )
                 column_indices[column] += 1
 
         bottom_y = self.renderer.display.height - 68
-        self.back_button.position = pygame.Vector2(center_x - 205, bottom_y)
-        self.reset_button.position = pygame.Vector2(center_x + 25, bottom_y)
+        self.back_button.position = Vec2(center_x - 205, bottom_y)
+        self.reset_button.position = Vec2(center_x + 25, bottom_y)
 
     def handle_button_click(self, button: Button) -> bool:
         binding_info = self.binding_buttons.get(button)

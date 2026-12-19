@@ -10,6 +10,7 @@ from client.event_manager import Event, EventManager, EventMouse, EventType
 from client.nine_patch import NinePatch
 from client.renderer import Font, Renderer
 from common.fsm import FSM, State, Transition
+from common.vector import Vec2
 
 DEFAULT_BUTTON_IMAGE = "buttons/button.png"
 DEFAULT_BUTTON_MARGINS = (12, 12, 12, 15)
@@ -93,8 +94,8 @@ class Button:
         self,
         color: pygame.Color,
         text: str,
-        position: pygame.Vector2,
-        size: pygame.Vector2,
+        position: Vec2,
+        size: Vec2,
         font_size: int = 34,
         style: ButtonStyle= ButtonStyle.default(),
     ):
@@ -128,16 +129,16 @@ class Button:
         self._was_pressed = False
 
     @property
-    def position(self) -> pygame.Vector2:
-        return pygame.Vector2(self._position)
+    def position(self) -> Vec2:
+        return Vec2(self._position)
     
     @position.setter
     def position(self, position):
         self._position = (int(position[0]), int(position[1]))
 
     @property
-    def size(self) -> pygame.Vector2:
-        return pygame.Vector2(self._size)
+    def size(self) -> Vec2:
+        return Vec2(self._size)
 
     @size.setter
     def size(self, size):
