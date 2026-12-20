@@ -113,6 +113,12 @@ class NetworkClient:
                 message = Protocol.receive_message(self.connection)
             except BlockingIOError:
                 break
+            except ConnectionResetError:
+                # Windows: a datagram we sent hit a closed port (server not up yet)
+                if self.registered:
+                    raise  # server gone mid-session: a normal connection failure
+                readable, _, _ = select.select([self.connection.sock], [], [], 0)
+                continue
 
             if message is None:
                 readable, _, _ = select.select([self.connection.sock], [], [], 0)
