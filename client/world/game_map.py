@@ -3,15 +3,10 @@ from enum import IntEnum
 from client.renderer.renderer import Renderer
 from client.renderer.constants import Surface
 from client.core.resource_loader import ImageResource, ResourceLoader
+from client.config import TILESET_PATH, SHEET_TILE, FILL_COLOR
 from common.map.map_data import TILE
 
-TILESET = "tileset/tileset.png"
-SHEET_TILE = 16     # pixels per tile in the tileset image (drawn at 2x)
 WATER_CELL = (0, 4)     # (column, row) of the water tile in the tileset
-
-# space with no tiles (if the window becomes resizable) is filled with the water color
-FILL_COLOR = (155, 212, 195)
-
 
 class Neighbor(IntEnum):
     """Bit a tile adds to the mask when it is not the same kind as the center tile."""
@@ -86,7 +81,11 @@ BLOB_CELLS = {
 class GameMap:
     """The map drawn once into a single image with autotiled grass edges."""
 
+<<<<<<< HEAD
     def __init__(self, map_data, tileset=TILESET):
+=======
+    def __init__(self, map_data, tileset=TILESET_PATH):
+>>>>>>> aac1c07 (separate some constants)
         self.renderer = Renderer.get_instance()
         self.data = map_data
         self.cols, self.rows = map_data.cols, map_data.rows

@@ -6,7 +6,7 @@ from client.menus.menu import Menu
 from client.world.game_world import GameWorld
 from client.net.network_client import NetworkClient
 from client.world.player.controller import PlayerController
-from client.renderer.renderer import Font, Renderer
+from client.renderer.renderer import Font
 from client.renderer.nine_patch import NinePatch
 from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
 
@@ -42,7 +42,6 @@ class GameMenu(Menu):
 
         self.buttons = [
             Button(
-                (0, 255, 0),
                 "Back",
                 Vec2(20, 20),
                 Vec2(85, 45),

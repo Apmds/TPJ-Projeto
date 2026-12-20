@@ -4,15 +4,11 @@ import math
 
 from client.core.event_manager import Event, EventManager, EventType
 from client.renderer.renderer import Renderer
-from client.renderer.constants import Surface
 from client.core.resource_loader import ImageResource, ResourceLoader
+from client.config import GUN_IMAGE, GUN_ORBIT_RADIUS as ORBIT_RADIUS
 from common.config import MUZZLE_DISTANCE
-from common.util.rect import Rect
 from common.util.vector import Vec2
 from client.world.player.player import Player
-
-GUN_IMAGE = "player/gun.png"
-ORBIT_RADIUS = 9  # distance from the player's center to the gun's center
 
 class Gun:
     """A gun held by a player. It orbits the player at ORBIT_RADIUS, pointing

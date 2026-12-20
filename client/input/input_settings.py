@@ -8,9 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from client.input.input_map import InputMap
-
-SETTINGS_PATH = Path("settings.json")
-INPUT_MAP_KEY = "input_map"
+from client.config import SETTINGS_PATH, SETTINGS_INPUT_MAP_KEY
 
 
 def load_input_map(input_map: InputMap, path: Path = SETTINGS_PATH) -> None:
@@ -28,13 +26,13 @@ def load_input_map(input_map: InputMap, path: Path = SETTINGS_PATH) -> None:
         input_map.reset_defaults()
         return
 
-    if settings is None or INPUT_MAP_KEY not in settings:
+    if settings is None or SETTINGS_INPUT_MAP_KEY not in settings:
         input_map.reset_defaults()
         save_input_map(input_map, path)
         return
 
     try:
-        input_map.load_dict(settings[INPUT_MAP_KEY])
+        input_map.load_dict(settings[SETTINGS_INPUT_MAP_KEY])
     except (ValueError, KeyError, TypeError) as error:
         print(f"[settings] invalid input map in {path}: {error}; using default bindings")
         input_map.reset_defaults()
@@ -46,7 +44,7 @@ def save_input_map(input_map: InputMap, path: Path = SETTINGS_PATH) -> None:
         settings = _read_settings(path)
     except (OSError, ValueError):
         settings = {}  # missing or broken: start a fresh file
-    settings[INPUT_MAP_KEY] = input_map.to_dict()
+    settings[SETTINGS_INPUT_MAP_KEY] = input_map.to_dict()
 
     # write a temporary file and swap it in, so a crash never leaves half a file
     temp_path = path.with_name(path.name + ".tmp")

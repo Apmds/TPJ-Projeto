@@ -9,11 +9,9 @@ from client.core.event_manager import EventMouse
 from client.renderer.nine_patch import NinePatch
 from client.renderer.constants import Color
 from client.renderer.renderer import Font, Renderer
+from client.config import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS
 from common.util.fsm import FSM, State, Transition
 from common.util.vector import Vec2
-
-DEFAULT_BUTTON_IMAGE = "buttons/button.png"
-DEFAULT_BUTTON_MARGINS = (12, 12, 12, 15)
 
 
 class ButtonState(State):
@@ -49,12 +47,10 @@ WHITE: Color = Renderer.make_color((255, 255, 255))
 class ButtonStyle:
     """How a button looks in each state, like a Godot StyleBox per state.
 
-    A missing `hover` or `pressed` patch is `normal` darkened the same way the
-    plain-color buttons are. With no `normal` patch, the button is drawn as a
-    flat rect of its color.
+    A missing `hover` or `pressed` patch is `normal` darkened by the state.
     """
 
-    normal: NinePatch | None = None
+    normal: NinePatch
     hover: NinePatch | None = None
     pressed: NinePatch | None = None
     text_color: Color = field(default_factory=lambda: Renderer.make_color(WHITE))
@@ -62,11 +58,10 @@ class ButtonStyle:
     __default: ClassVar[ButtonStyle | None] = None
 
     def __post_init__(self) -> None:
-        if self.normal is not None:
-            if self.hover is None:
-                self.hover = self.normal.tinted(HoverState().get_color(WHITE))
-            if self.pressed is None:
-                self.pressed = self.normal.tinted(HeldDownState().get_color(WHITE))
+        if self.hover is None:
+            self.hover = self.normal.tinted(HoverState().get_color(WHITE))
+        if self.pressed is None:
+            self.pressed = self.normal.tinted(HeldDownState().get_color(WHITE))
 
     @classmethod
     def default(cls) -> ButtonStyle:
@@ -75,7 +70,7 @@ class ButtonStyle:
             cls.__default = cls(NinePatch(DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS))
         return cls.__default
 
-    def patch_for(self, state: State) -> NinePatch | None:
+    def patch_for(self, state: State) -> NinePatch:
         if isinstance(state, HeldDownState):
             return self.pressed
         if isinstance(state, HoverState):
@@ -86,7 +81,6 @@ class ButtonStyle:
 class Button:
     def __init__(
         self,
-        color: Color,
         text: str,
         position: Vec2,
         size: Vec2,
@@ -95,7 +89,6 @@ class Button:
         on_click: Callable[[Button], None] | None = None,
     ):
         self.text = text
-        self.color = Renderer.make_color(color)
         self._position = (int(position.x), int(position.y))
         self._size = (int(size.x), int(size.y))
         self.on_click = on_click
@@ -163,16 +156,8 @@ class Button:
         position = self._position
         size = self._size
         patch = self.style.patch_for(self.fsm.current)
-        if patch is not None:
-            patch.draw(position, size, ui=True)
-            text_center = patch.content_rect((position, size)).center
-        else:
-            if isinstance(self.fsm.current, ButtonState):
-                background_color = self.fsm.current.get_color(self.color)
-            else:
-                background_color = Renderer.make_color(self.color)
-            self.renderer.draw_rect(background_color, position, size, ui=True)
-            text_center = (position[0] + size[0] // 2, position[1] + size[1] // 2)
+        patch.draw(position, size, ui=True)
+        text_center = patch.content_rect((position, size)).center
         self.renderer.draw_text(
             self.font,
             self.text,

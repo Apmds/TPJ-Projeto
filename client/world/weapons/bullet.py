@@ -7,8 +7,7 @@ from common.physics.body import RigidBody
 from common.physics.entities import make_bullet_body
 from common.util.vector import Vec2
 from client.world.player.player import Player
-
-BULLET_COLOR = (255, 230, 120)
+from client.config import BULLET_COLOR
 
 
 class Bullet:

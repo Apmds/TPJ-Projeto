@@ -6,12 +6,7 @@ from typing import Self
 
 from client.renderer.backend import LoadError, load_font, load_image, new_surface
 from client.renderer.constants import RawFont, Surface
-
-# Every resource path is relative to this folder, e.g. "player/gun.png".
-ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
-
-PLACEHOLDER_COLOR = (255, 0, 255)  # magenta, so a missing image stands out
-PLACEHOLDER_SIZE = 16
+from client.config import CLIENT_ASSETS_DIR, PLACEHOLDER_IMAGE_COLOR, PLACEHOLDER_IMAGE_SIZE
 
 
 class Resource(ABC):
@@ -48,7 +43,7 @@ class ImageResource(Resource):
 
     @classmethod
     def placeholder(cls, path: str) -> Self:
-        surface = new_surface((PLACEHOLDER_SIZE, PLACEHOLDER_SIZE), PLACEHOLDER_COLOR)
+        surface = new_surface((PLACEHOLDER_IMAGE_SIZE, PLACEHOLDER_IMAGE_SIZE), PLACEHOLDER_IMAGE_COLOR)
         return cls(path, surface, empty=True)
 
 
@@ -95,7 +90,7 @@ class ResourceLoader:
             ResourceLoader()
         return ResourceLoader.__instance
 
-    def __init__(self, base_path: Path = ASSETS_DIR) -> None:
+    def __init__(self, base_path: Path = CLIENT_ASSETS_DIR) -> None:
         if ResourceLoader.__instance is not None:
             raise Exception("ResourceLoader was initialized twice")
         ResourceLoader.__instance = self
