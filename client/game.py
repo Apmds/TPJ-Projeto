@@ -6,7 +6,7 @@ from client.menus.key_remap_menu import KeyRemapMenu
 from client.debug_overlay import DebugOverlay
 from client.event_manager import Event, EventManager, EventType
 from client.input.input_handler import InputHandler
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
 
 class Game:
     def __init__(self):

@@ -7,3 +7,4 @@ Color = ColorLike
 Surface = pygame.Surface
 SRCALPHA = pygame.SRCALPHA
 BLEND_RGB_MULT = pygame.BLEND_RGB_MULT
+RawFont = pygame.font.Font

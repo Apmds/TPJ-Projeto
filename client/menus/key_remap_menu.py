@@ -2,7 +2,7 @@ from client.input.actions import InputAction
 from client.input.bindings import (InputBinding, JoyAxisBinding, JoyButtonBinding)
 from client.input.input_handler import InputHandler
 from client.menus.menu import Menu
-from client.renderer import Font
+from client.renderer.renderer import Font
 from client.ui.button import Button
 from common.vector import Vec2
 

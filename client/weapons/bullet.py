@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
 from common.physics import materials
 from common.bullet_data import BulletData
 from common.physics.body import RigidBody

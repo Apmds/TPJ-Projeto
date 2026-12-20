@@ -1,6 +1,6 @@
 import ipaddress
 
-from client.renderer import Font
+from client.renderer.renderer import Font
 from client.ui.button import Button
 from client.ui.text_box import TextBox
 from common.vector import Vec2

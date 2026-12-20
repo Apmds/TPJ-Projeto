@@ -14,7 +14,8 @@ from collections.abc import Callable
 
 from client.input.actions import InputAction
 from client.input.input_handler import InputHandler
-from client.renderer import Font, Renderer, Surface, SRCALPHA
+from client.renderer.renderer import Font, Renderer
+from client.renderer.constants import Surface, SRCALPHA
 
 Section = Callable[[], list[str]]
 WorldLayer = Callable[[Renderer], None]

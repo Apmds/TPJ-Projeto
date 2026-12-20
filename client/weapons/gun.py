@@ -3,7 +3,8 @@ from __future__ import annotations
 import math
 
 from client.event_manager import Event, EventManager, EventType
-from client.renderer import Renderer, Surface
+from client.renderer.renderer import Renderer
+from client.renderer.constants import Surface
 from client.resource_loader import ImageResource, ResourceLoader
 from common.physics.materials import MUZZLE_DISTANCE
 from common.rect import Rect

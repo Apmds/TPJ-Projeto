@@ -1,5 +1,5 @@
 from client.event_manager import Event, EventManager, EventType, EventKeys
-from client.renderer import Font, Renderer
+from client.renderer.renderer import Font, Renderer
 from common.vector import Vec2
 
 

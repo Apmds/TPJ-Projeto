@@ -5,8 +5,9 @@ from typing import ClassVar
 
 from client.input.input_handler import InputHandler
 from client.event_manager import Event, EventManager, EventMouse, EventType
-from client.renderer import NinePatch
-from client.renderer import Color, Font, Renderer
+from client.renderer.nine_patch import NinePatch
+from client.renderer.constants import Color
+from client.renderer.renderer import Font, Renderer
 from common.fsm import FSM, State, Transition
 from common.vector import Vec2
 

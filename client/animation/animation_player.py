@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from client.animation.animation import Animation
-from client.renderer import Renderer, Surface
+from client.renderer.renderer import Renderer
+from client.renderer.constants import Surface
 
 
 class AnimationPlayer:

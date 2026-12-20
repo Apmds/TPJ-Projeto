@@ -3,7 +3,7 @@ from common.vector import Vec2
 from client.input.actions import InputAction
 from client.input.commands import AimCommand, Command, MoveCommand, ShootCommand, ToggleMorphCommand
 from client.input.input_handler import InputDevice, InputHandler
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
 
 
 class PlayerController:

@@ -1,4 +1,5 @@
-from client.renderer import Renderer, Surface
+from client.renderer.renderer import Renderer
+from client.renderer.constants import Surface
 from client.resource_loader import ImageResource, ResourceLoader
 from common.map_data import TILE
 

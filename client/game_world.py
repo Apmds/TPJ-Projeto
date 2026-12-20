@@ -9,7 +9,7 @@ from common.prop_data import PropData
 from common.vector import Vec2
 from client.camera import Camera
 from client.debug_overlay import DebugOverlay
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
 from client.event_manager import Event, EventManager, EventType
 from client.player.player import Player
 from client.props.prop import Prop

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from common.rect import Rect
 
-from client.renderer import Surface
+from client.renderer.constants import Surface
 from client.resource_loader import ImageResource, ResourceLoader
 
 
