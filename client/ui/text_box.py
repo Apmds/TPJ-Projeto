@@ -1,5 +1,3 @@
-import pygame
-
 from client.event_manager import Event, EventManager, EventType, EventKeys
 from client.renderer import Font, Renderer
 from common.vector import Vec2
@@ -46,10 +44,10 @@ class TextBox:
         if self.focused:
             self.cursor_position = len(self.text)
             self.event_manager.capture_keyboard(self)
-            pygame.key.start_text_input()
+            self.event_manager.start_text_input()
         else:
             self.event_manager.release_keyboard(self)
-            pygame.key.stop_text_input()
+            self.event_manager.stop_text_input()
         return self.focused
 
     def _handle_key_down(self, event: Event) -> bool:
@@ -113,7 +111,7 @@ class TextBox:
             ui=True,
         )
 
-        if self.focused and (pygame.time.get_ticks() // 500) % 2 == 0:
+        if self.focused and (self.event_manager.get_ticks() // 500) % 2 == 0:
             cursor_x = text_area_x + self.font.measure(self.text[: self.cursor_position]).x
             # 2px-wide cursor bar
             self.renderer.draw_rect(border_color, (cursor_x - 1, text_area_y), (2, text_area_height), ui=True)
@@ -126,4 +124,4 @@ class TextBox:
         self.event_manager.unregister_handler(EventType.KEYDOWN, self._handle_key_down)
         self.event_manager.unregister_handler(EventType.TEXTINPUT, self._handle_text_input)
         self.event_manager.release_keyboard(self)
-        pygame.key.stop_text_input()
+        self.event_manager.stop_text_input()

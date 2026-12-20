@@ -1,7 +1,8 @@
-import pygame
-from pygame.typing import Point
+from collections.abc import Iterable
 
 from common.vector import Vec2
+
+Point = Iterable[float]
 
 
 class Camera:
@@ -50,6 +51,9 @@ class Camera:
         """Inverse of world_to_screen. Use with the mouse position to pick things in the world."""
         return (Vec2(pos) - self.screen_size / 2) / self.zoom + self.position
 
-    def visible_rect(self) -> pygame.Rect:
-        """The part of the world currently on screen."""
-        return pygame.Rect(self.screen_to_world((0, 0)), self.screen_size / self.zoom)
+    def visible_bounds(self) -> tuple[float, float, float, float]:
+        """The visible world bounds as (left, top, right, bottom)."""
+        top_left = self.screen_to_world((0, 0))
+        size = self.screen_size / self.zoom
+        left, top, width, height = int(top_left.x), int(top_left.y), int(size.x), int(size.y)
+        return left, top, left + width, top + height

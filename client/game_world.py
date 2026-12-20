@@ -2,12 +2,11 @@ import math
 from collections.abc import Callable
 from random import randint
 
-import pygame
-
 from common.bullet_data import BulletData
 from common.messages import BulletState, GamePhase, Message, MessageType, PlayerRole, PlayerState, PropState
 from common.rules import is_frozen
 from common.prop_data import PropData
+from common.vector import Vec2
 from client.camera import Camera
 from client.debug_overlay import DebugOverlay
 from client.renderer import Renderer
@@ -320,7 +319,7 @@ class GameWorld:
             and other.collider.layer & (Layer.PLAYER | Layer.BULLET)
             and not other.frozen
         ]
-        velocities = [pygame.Vector2(other.velocity) for other in frozen]
+        velocities = [Vec2(other.velocity) for other in frozen]
         move = (player.data.move_x, player.data.move_y)
         for other in frozen:
             other.frozen = True
@@ -371,7 +370,7 @@ class GameWorld:
         The local player keeps its own input (move direction, aim) and morph, since
         the client owns those and the server's copy may be one update behind.
         """
-        player.position = pygame.Vector2(state.x, state.y)
+        player.position = Vec2(state.x, state.y)
         if player.body is not None:
             player.body.velocity = (state.vx, state.vy)
         player.current_speed = state.speed
@@ -409,10 +408,15 @@ class GameWorld:
         """Outline every collider; moving bodies also get a line along their velocity."""
         if self.physics is None:
             return
-        visible = self.camera.visible_rect()
+        visible_left, visible_top, visible_right, visible_bottom = self.camera.visible_bounds()
         for body in self.physics.world.bodies:
             min_x, min_y, max_x, max_y = body.bounds()
-            if max_x < visible.left or min_x > visible.right or max_y < visible.top or min_y > visible.bottom:
+            if (
+                max_x < visible_left
+                or min_x > visible_right
+                or max_y < visible_top
+                or min_y > visible_bottom
+            ):
                 continue
 
             collider = body.collider

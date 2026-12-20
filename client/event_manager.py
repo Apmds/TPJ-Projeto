@@ -116,6 +116,18 @@ class EventManager:
         if self.keyboard_owner is owner:
             self.keyboard_owner = None
 
+    @staticmethod
+    def start_text_input() -> None:
+        pygame.key.start_text_input()
+
+    @staticmethod
+    def stop_text_input() -> None:
+        pygame.key.stop_text_input()
+
+    @staticmethod
+    def get_ticks() -> int:
+        return pygame.time.get_ticks()
+
     def get_events(self) -> list[Event]:
         """Previously unconsumed events first, then new ones from pygame."""
         events = self.pending_events

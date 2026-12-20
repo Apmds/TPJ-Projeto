@@ -8,7 +8,6 @@ from client.renderer import Font, Renderer
 from client.nine_patch import NinePatch
 from .menu import Menu
 from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
-import pygame
 
 from common.messages import GamePhase
 from common.vector import Vec2
@@ -53,26 +52,30 @@ class GameMenu(Menu):
 
         top_row_y = self.buttons[0].center_y
         display_width = self.renderer.display.width
-        timer_rect = pygame.Rect((0, 0), self.timer_panel_size)
-        timer_rect.center = (display_width // 2, top_row_y)
-        self.renderer.draw_nine_patch(self.panel, timer_rect.topleft, timer_rect.size, ui=True)
+        timer_pos = (
+            (display_width - self.timer_panel_size[0]) // 2,
+            top_row_y - self.timer_panel_size[1] // 2,
+        )
+        self.renderer.draw_nine_patch(self.panel, timer_pos, self.timer_panel_size, ui=True)
         self.renderer.draw_text(
             self.hud_font,
             self.timer_text(),
-            self.panel.content_rect(timer_rect).center,
+            self.panel.content_rect((timer_pos, self.timer_panel_size)).center,
             (255, 255, 255),
             centered=True,
             ui=True,
         )
 
         hp_text = f"HP: {self.world.player.hp}"
-        hp_rect = pygame.Rect((0, 0), self.hp_panel_size)
-        hp_rect.midright = (display_width - 20, top_row_y)
-        self.renderer.draw_nine_patch(self.panel, hp_rect.topleft, hp_rect.size, ui=True)
+        hp_pos = (
+            display_width - 20 - self.hp_panel_size[0],
+            top_row_y - self.hp_panel_size[1] // 2,
+        )
+        self.renderer.draw_nine_patch(self.panel, hp_pos, self.hp_panel_size, ui=True)
         self.renderer.draw_text(
             self.hud_font,
             hp_text,
-            self.panel.content_rect(hp_rect).center,
+            self.panel.content_rect((hp_pos, self.hp_panel_size)).center,
             (255, 255, 255),
             centered=True,
             ui=True,

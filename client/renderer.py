@@ -98,6 +98,17 @@ class Renderer:
         pygame.init()
         pygame.font.init()
 
+    @staticmethod
+    def make_color(color: Color) -> pygame.Color:
+        return pygame.Color(color)
+
+    @staticmethod
+    def darken_color(color: Color, factor: float) -> pygame.Color:
+        color = Renderer.make_color(color)
+        hsla = color.hsla
+        color.hsla = (hsla[0], hsla[1], hsla[2] * factor, hsla[3])
+        return color
+
     def quit(self) -> None:
         self.__display = None
         pygame.quit()

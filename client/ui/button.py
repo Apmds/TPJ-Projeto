@@ -3,13 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar
 
-import pygame
-from pygame.typing import ColorLike
-
 from client.input.input_handler import InputHandler
 from client.event_manager import Event, EventManager, EventMouse, EventType
 from client.nine_patch import NinePatch
-from client.renderer import Font, Renderer
+from client.renderer import Color, Font, Renderer
 from common.fsm import FSM, State, Transition
 from common.vector import Vec2
 
@@ -18,8 +15,8 @@ DEFAULT_BUTTON_MARGINS = (12, 12, 12, 15)
 
 
 class ButtonState(State):
-    def get_color(self, base_color: pygame.Color) -> pygame.Color:
-        return pygame.Color(base_color)
+    def get_color(self, base_color: Color) -> Color:
+        return Renderer.make_color(base_color)
 
 
 class NormalState(ButtonState):
@@ -31,25 +28,19 @@ class HoverState(ButtonState):
     def __init__(self) -> None:
         super().__init__("Hover")
 
-    def get_color(self, base_color: pygame.Color) -> pygame.Color:
-        color = pygame.Color(base_color)
-        hsla = color.hsla
-        color.hsla = (hsla[0], hsla[1], hsla[2] * 0.8, hsla[3])
-        return color
+    def get_color(self, base_color: Color) -> Color:
+        return Renderer.darken_color(base_color, 0.8)
 
 
 class HeldDownState(ButtonState):
     def __init__(self) -> None:
         super().__init__("HeldDown")
 
-    def get_color(self, base_color: pygame.Color) -> pygame.Color:
-        color = pygame.Color(base_color)
-        hsla = color.hsla
-        color.hsla = (hsla[0], hsla[1], hsla[2] * 0.6, hsla[3])
-        return color
+    def get_color(self, base_color: Color) -> Color:
+        return Renderer.darken_color(base_color, 0.6)
 
 
-WHITE = pygame.Color(255, 255, 255)
+WHITE: Color = Renderer.make_color((255, 255, 255))
 
 
 @dataclass
@@ -64,7 +55,7 @@ class ButtonStyle:
     normal: NinePatch | None = None
     hover: NinePatch | None = None
     pressed: NinePatch | None = None
-    text_color: pygame.Color = field(default_factory=lambda: pygame.Color(WHITE))
+    text_color: Color = field(default_factory=lambda: Renderer.make_color(WHITE))
 
     __default: ClassVar[ButtonStyle | None] = None
 
@@ -93,7 +84,7 @@ class ButtonStyle:
 class Button:
     def __init__(
         self,
-        color: ColorLike,
+        color: Color,
         text: str,
         position: Vec2,
         size: Vec2,
@@ -101,7 +92,7 @@ class Button:
         style: ButtonStyle= ButtonStyle.default(),
     ):
         self.text = text
-        self.color = pygame.Color(color)
+        self.color = Renderer.make_color(color)
         self._position = (int(position.x), int(position.y))
         self._size = (int(size.x), int(size.y))
 
@@ -176,7 +167,7 @@ class Button:
             if isinstance(self.fsm.current, ButtonState):
                 background_color = self.fsm.current.get_color(self.color)
             else:
-                background_color = pygame.Color(self.color)
+                background_color = Renderer.make_color(self.color)
             self.renderer.draw_rect(background_color, position, size, ui=True)
             text_center = (position[0] + size[0] // 2, position[1] + size[1] // 2)
         self.renderer.draw_text(
