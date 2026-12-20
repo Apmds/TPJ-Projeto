@@ -3,24 +3,18 @@ import selectors
 import logging
 import time
 
-from server_states import SERVER_STATES, SERVER_TRANSITIONS
-from game_state import GameState
+from server.server_states import SERVER_STATES, SERVER_TRANSITIONS
+from server.game_state import GameState
 from common.fsm import FSM
 from common.physics.materials import PHYSICS_RATE
 from common.protocol import Connection, Protocol
 
-logging.basicConfig(
-    level=logging.DEBUG,
-    handlers=[
-        logging.FileHandler("server.log"),
-        logging.StreamHandler(),
-    ]
-)
+DEFAULT_PORT = 50007
 
 class Server:
-    def __init__(self):
+    def __init__(self, port: int = DEFAULT_PORT):
         self.host = ''
-        self.port = 50007
+        self.port = port
 
         self.selector = selectors.DefaultSelector()
         self.connections: dict[tuple[str, int], Connection] = {}
@@ -33,8 +27,6 @@ class Server:
         self.event = ""
 
         self.connection = Connection(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
-        self.connection.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-
         self.connection.sock.bind((self.host, self.port))
         self.connection.setblocking(False)
         self.selector.register(self.connection.sock, selectors.EVENT_READ, self.read)
