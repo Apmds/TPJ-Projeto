@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from typing import Any, ClassVar
 
 import pygame
 
@@ -46,6 +47,9 @@ class RawInputState:
 class InputBinding(ABC):
     """One physical input that can trigger an action."""
 
+    # Name of the binding type in saved files, e.g. "key". Set by each subclass.
+    TYPE: ClassVar[str]
+
     @abstractmethod
     def value(self, raw: RawInputState) -> float:
         """How much the input is pressed, 0..1."""
@@ -58,9 +62,20 @@ class InputBinding(ABC):
     def label(self) -> str:
         """Name to show to the player, e.g. in a remap menu."""
 
+    @abstractmethod
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-friendly form of the binding, read back by `binding_from_dict`."""
+
+    @classmethod
+    @abstractmethod
+    def from_dict(cls, data: dict[str, Any]) -> InputBinding:
+        """Build the binding from `to_dict`'s output (without "type")."""
+
 
 @dataclass(frozen=True)
 class KeyBinding(InputBinding):
+    TYPE = "key"
+
     key: int
     mods: int = 0  # modifiers that must be held too (extra ones are allowed)
 
@@ -86,9 +101,27 @@ class KeyBinding(InputBinding):
         mod_names = [name for group, name in _MODIFIERS if self.mods & group]
         return "+".join([*mod_names, key_name or f"Key {self.key}"])
 
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {"type": self.TYPE, "key": self.key}
+        if self.mods:
+            data["mods"] = [name.lower() for group, name in _MODIFIERS if self.mods & group]
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> KeyBinding:
+        groups = {name.lower(): group for group, name in _MODIFIERS}
+        mods = 0
+        for name in data.get("mods", []):
+            if name not in groups:
+                raise ValueError(f"unknown modifier {name!r}")
+            mods |= groups[name]
+        return cls(int(data["key"]), mods)
+
 
 @dataclass(frozen=True)
 class MouseButtonBinding(InputBinding):
+    TYPE = "mouse"
+
     button: int  # pygame numbering: 1 = left, 2 = middle, 3 = right
 
     def value(self, raw: RawInputState) -> float:
@@ -100,9 +133,18 @@ class MouseButtonBinding(InputBinding):
     def label(self) -> str:
         return _MOUSE_NAMES.get(self.button, f"Mouse {self.button}")
 
+    def to_dict(self) -> dict[str, Any]:
+        return {"type": self.TYPE, "button": self.button}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> MouseButtonBinding:
+        return cls(int(data["button"]))
+
 
 @dataclass(frozen=True)
 class JoyButtonBinding(InputBinding):
+    TYPE = "pad_button"
+
     button: PadButton
 
     def value(self, raw: RawInputState) -> float:
@@ -114,6 +156,13 @@ class JoyButtonBinding(InputBinding):
     def label(self) -> str:
         return self.button.name.replace("_", " ").capitalize().replace("Dpad", "D-pad")
 
+    def to_dict(self) -> dict[str, Any]:
+        return {"type": self.TYPE, "button": self.button.name}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> JoyButtonBinding:
+        return cls(PadButton[data["button"]])
+
 
 @dataclass(frozen=True)
 class JoyAxisBinding(InputBinding):
@@ -122,6 +171,8 @@ class JoyAxisBinding(InputBinding):
     Sticks rest at 0 and go -1..1, so `sign` picks the half. Triggers rest at
     -1 and go to 1, and `sign` is ignored.
     """
+
+    TYPE = "pad_axis"
 
     axis: PadAxis
     sign: int = 1
@@ -159,4 +210,29 @@ class JoyAxisBinding(InputBinding):
         side, direction = self.axis.name.split("_")  # e.g. "LEFT", "X"
         directions = {("X", -1): "left", ("X", 1): "right", ("Y", -1): "up", ("Y", 1): "down"}
         return f"{side.capitalize()} stick {directions[(direction, self.sign)]}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"type": self.TYPE, "axis": self.axis.name, "sign": self.sign, "deadzone": self.deadzone}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> JoyAxisBinding:
+        return cls(PadAxis[data["axis"]], int(data.get("sign", 1)), float(data.get("deadzone", 0.2)))
+
+
+_BINDING_TYPES: dict[str, type[InputBinding]] = {
+    kind.TYPE: kind for kind in (KeyBinding, MouseButtonBinding, JoyButtonBinding, JoyAxisBinding)
+}
+
+
+def binding_from_dict(data: dict[str, Any]) -> InputBinding:
+    """Build a binding from `InputBinding.to_dict`'s output.
+
+    Raises ValueError, KeyError or TypeError if `data` is not a valid binding.
+    """
+    if not isinstance(data, dict):
+        raise TypeError(f"a binding must be an object, got {data!r}")
+    kind = _BINDING_TYPES.get(data.get("type"))
+    if kind is None:
+        raise ValueError(f"unknown binding type {data.get('type')!r}")
+    return kind.from_dict(data)
 

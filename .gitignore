@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Player settings (key bindings), written by the game
+settings.json
+settings.json.tmp
