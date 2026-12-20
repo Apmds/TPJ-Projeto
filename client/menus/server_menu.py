@@ -167,11 +167,7 @@ class ServerMenu(Menu):
                 self.error_font,
                 self.error_message or self.status_message,
                 (self.renderer.display.width / 2, 285),
-<<<<<<< HEAD
-                pygame.Color(255, 80, 80) if self.error_message else pygame.Color(255, 255, 255),
-=======
-                (255, 80, 80),
->>>>>>> pygame_dependency
+                (255, 80, 80) if self.error_message else (255, 255, 255),
                 centered=True,
                 ui=True,
             )
