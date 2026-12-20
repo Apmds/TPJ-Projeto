@@ -23,7 +23,8 @@ class EventType:
     BUTTON_CLICK = pygame.event.custom_type()
     TEXTBOX_SUBMIT = pygame.event.custom_type()
     MESSAGE_RECEIVED = pygame.event.custom_type()
-    CONNECTION_FAILED = pygame.event.custom_type()
+    CONNECTION_FAILED = pygame.event.custom_type()  # data: reason (str, optional)
+    SERVER_JOINED = pygame.event.custom_type()  # data: menu (the ServerMenu whose connection got registered)
     GAME_STARTED = pygame.event.custom_type()
     PLAYER_DIED = pygame.event.custom_type()  # data: name (str) of the player that died
     GUN_SHOT = pygame.event.custom_type()  # data: shooter (name), shot_seq, position (muzzle), direction (unit Vector2)

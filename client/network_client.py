@@ -11,6 +11,8 @@ from client.event_manager import Event, EventManager, EventType
 # Inputs kept for replay: 1 s at one input per frame. If the server falls further
 # behind, the oldest are dropped and can't be replayed (see acknowledge_inputs).
 MAX_PENDING_INPUTS = 60
+# REGISTER is resent at this rate until answered: the server may not be up yet or the datagram lost
+REGISTER_RETRY_INTERVAL = 0.1
 
 
 class PendingInput(NamedTuple):
@@ -40,9 +42,11 @@ class NetworkClient:
         )
         self.connection.setblocking(False)
         print(f"Connecting to game server at {host}:{port}...")
-        Protocol.send_message(
-            self.connection, Protocol.register(self.player_name)
-        )
+        self._send_register()
+
+    def _send_register(self) -> None:
+        Protocol.send_message(self.connection, Protocol.register(self.player_name))
+        self.last_register_sent = time.monotonic()
 
     def set_ready(self, ready: bool = True) -> None:
         if self.connection is None or not self.registered:
@@ -63,6 +67,9 @@ class NetworkClient:
             return
 
         now = time.monotonic()
+        if not self.registered and now - self.last_register_sent >= REGISTER_RETRY_INTERVAL:
+            self._send_register()
+
         if now - self.last_heartbeat_sent >= self.heartbeat_interval:
             Protocol.send_message(self.connection, Protocol.heartbeat(self.player_name))
             self.last_heartbeat_sent = now
@@ -132,6 +139,8 @@ class NetworkClient:
             )
 
     def _handle_register_response(self, message: Message) -> None:
+        if self.registered:
+            return  # answer to a resent REGISTER: the server reports our own name as taken
         _, response_code = message.data
         if response_code == RegisterResponseCode.OK:
             self.registered = True
