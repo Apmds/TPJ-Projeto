@@ -4,13 +4,13 @@ from client.event_manager import Event, EventManager, EventType
 from client.game_world import GameWorld
 from client.network_client import NetworkClient
 from client.player.controller import PlayerController
-from client.renderer import Font, Renderer
-from client.nine_patch import NinePatch
+from client.renderer.renderer import Font, Renderer
+from client.renderer.nine_patch import NinePatch
 from .menu import Menu
 from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
-import pygame
 
 from common.messages import GamePhase
+from common.vector import Vec2
 
 class GameMenu(Menu):
     def __init__(self, player_name="Player", network=None, roles=None):
@@ -33,46 +33,50 @@ class GameMenu(Menu):
 
         self.buttons = [
             Button(
-                pygame.color.Color(0, 255, 0),
+                (0, 255, 0),
                 "Back",
-                pygame.Vector2(20, 20),
-                pygame.Vector2(85, 45),
+                Vec2(20, 20),
+                Vec2(85, 45),
             )
         ]
 
     def draw(self):
-        self.renderer.draw_text(self.title_font, "This is the game", (1280/2, 720/2), pygame.Color(255, 0, 0), ui=True)
+        self.renderer.draw_text(self.title_font, "This is the game", (1280/2, 720/2), (255, 0, 0), ui=True)
 
-        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (1280/2 - 50, 100), pygame.Color(255, 255, 255), ui=True)
+        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (1280/2 - 50, 100), (255, 255, 255), ui=True)
 
         self.world.draw(self.player_name.decode("utf-8"))
 
         for button in self.buttons:
             button.draw()
 
-        top_row_y = self.buttons[0].rect.centery
+        top_row_y = self.buttons[0].center_y
         display_width = self.renderer.display.width
-        timer_rect = pygame.Rect((0, 0), self.timer_panel_size)
-        timer_rect.center = (display_width // 2, top_row_y)
-        self.renderer.draw_nine_patch(self.panel, timer_rect.topleft, timer_rect.size, ui=True)
+        timer_pos = (
+            (display_width - self.timer_panel_size[0]) // 2,
+            top_row_y - self.timer_panel_size[1] // 2,
+        )
+        self.panel.draw(timer_pos, self.timer_panel_size, ui=True)
         self.renderer.draw_text(
             self.hud_font,
             self.timer_text(),
-            self.panel.content_rect(timer_rect).center,
-            pygame.Color(255, 255, 255),
+            self.panel.content_rect((timer_pos, self.timer_panel_size)).center,
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
 
         hp_text = f"HP: {self.world.player.hp}"
-        hp_rect = pygame.Rect((0, 0), self.hp_panel_size)
-        hp_rect.midright = (display_width - 20, top_row_y)
-        self.renderer.draw_nine_patch(self.panel, hp_rect.topleft, hp_rect.size, ui=True)
+        hp_pos = (
+            display_width - 20 - self.hp_panel_size[0],
+            top_row_y - self.hp_panel_size[1] // 2,
+        )
+        self.panel.draw(hp_pos, self.hp_panel_size, ui=True)
         self.renderer.draw_text(
             self.hud_font,
             hp_text,
-            self.panel.content_rect(hp_rect).center,
-            pygame.Color(255, 255, 255),
+            self.panel.content_rect((hp_pos, self.hp_panel_size)).center,
+            (255, 255, 255),
             centered=True,
             ui=True,
         )

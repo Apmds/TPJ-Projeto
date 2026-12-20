@@ -1,12 +1,11 @@
-import pygame
-
 from client.input.actions import InputAction
 from client.input.bindings import (InputBinding, JoyAxisBinding, JoyButtonBinding)
 from client.input.input_handler import InputHandler
 from client.input.input_settings import save_input_map
 from client.menus.menu import Menu
-from client.renderer import Font
+from client.renderer.renderer import Font
 from client.ui.button import Button
+from common.vector import Vec2
 
 
 class KeyRemapMenu(Menu):
@@ -29,10 +28,10 @@ class KeyRemapMenu(Menu):
 
     def button(self, text: str, width: int, height: int) -> Button:
         return Button(
-            pygame.Color(0, 255, 0),
+            (0, 255, 0),
             text,
-            pygame.Vector2(0, 0),
-            pygame.Vector2(width, height),
+            Vec2(0, 0),
+            Vec2(width, height),
             font_size=26,
         )
 
@@ -85,15 +84,15 @@ class KeyRemapMenu(Menu):
                 _, binding = self.binding_buttons[button]
                 column = "controller" if isinstance(binding, (JoyButtonBinding, JoyAxisBinding)) else "keyboard"
                 button_index = column_indices[column]
-                button.position = pygame.Vector2(
+                button.position = Vec2(
                     column_starts[column] + button_index * 198,
                     row_top + row_index * row_height,
                 )
                 column_indices[column] += 1
 
         bottom_y = self.renderer.display.height - 68
-        self.back_button.position = pygame.Vector2(center_x - 205, bottom_y)
-        self.reset_button.position = pygame.Vector2(center_x + 25, bottom_y)
+        self.back_button.position = Vec2(center_x - 205, bottom_y)
+        self.reset_button.position = Vec2(center_x + 25, bottom_y)
 
     def handle_button_click(self, button: Button) -> bool:
         binding_info = self.binding_buttons.get(button)
@@ -137,7 +136,7 @@ class KeyRemapMenu(Menu):
             self.title_font,
             "Key bindings",
             (center_x, 58),
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -145,7 +144,7 @@ class KeyRemapMenu(Menu):
             self.hint_font,
             "Select a binding and press the input you want. Press escape to cancel.",
             (center_x, 98),
-            pygame.Color(230, 230, 230),
+            (230, 230, 230),
             centered=True,
             ui=True,
         )
@@ -154,7 +153,7 @@ class KeyRemapMenu(Menu):
             self.hint_font,
             "Keyboard / Mouse",
             (center_x - 106, 140),
-            pygame.Color(230, 230, 230),
+            (230, 230, 230),
             centered=True,
             ui=True,
         )
@@ -162,7 +161,7 @@ class KeyRemapMenu(Menu):
             self.hint_font,
             "Controller",
             (center_x + 329, 140),
-            pygame.Color(230, 230, 230),
+            (230, 230, 230),
             centered=True,
             ui=True,
         )
@@ -173,7 +172,7 @@ class KeyRemapMenu(Menu):
                 self.label_font,
                 action.name.replace("_", " ").title(),
                 (label_x, 178 + index * 42),
-                pygame.Color(255, 255, 255),
+                (255, 255, 255),
                 ui=True,
             )
 
@@ -182,7 +181,7 @@ class KeyRemapMenu(Menu):
                 self.status_font,
                 self.status,
                 (center_x, self.renderer.display.height - 102),
-                pygame.Color(255, 240, 120),
+                (255, 240, 120),
                 centered=True,
                 ui=True,
             )

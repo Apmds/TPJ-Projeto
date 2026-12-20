@@ -1,8 +1,7 @@
 from enum import IntFlag
 
-from pygame import Vector2
-
 from common.physics.shapes import Bounds, Shape
+from common.vector import Vec2
 
 
 class Layer(IntFlag):
@@ -35,13 +34,13 @@ class Collider:
         self.shape = shape
         self.layer = layer
         self.mask = mask
-        self.offset = Vector2(offset)
+        self.offset = Vec2(offset)
         self.is_trigger = is_trigger
         self.owner = owner
 
-    def center(self, position) -> Vector2:
+    def center(self, position) -> Vec2:
         """Where the shape is centered when the body is at `position`."""
-        return Vector2(position) + self.offset
+        return Vec2(position) + self.offset
 
     def bounds(self, position) -> Bounds:
         return self.shape.bounds(self.center(position))

@@ -7,7 +7,7 @@ from client.debug_overlay import DebugOverlay
 from client.event_manager import Event, EventManager, EventType
 from client.input.input_handler import InputHandler
 from client.input.input_settings import load_input_map
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
 
 class Game:
     def __init__(self):

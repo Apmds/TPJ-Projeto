@@ -1,10 +1,9 @@
 import ipaddress
 
-import pygame
-
-from client.renderer import Font
+from client.renderer.renderer import Font
 from client.ui.button import Button
 from client.ui.text_box import TextBox
+from common.vector import Vec2
 from .menu import Menu
 
 
@@ -26,8 +25,8 @@ class ServerMenu(Menu):
         back_button_height = 50
 
         self.name_box = TextBox(
-            pygame.Vector2((display_width - text_box_width) / 2, 160),
-            pygame.Vector2(text_box_width, 40),
+            Vec2((display_width - text_box_width) / 2, 160),
+            Vec2(text_box_width, 40),
             placeholder="Player name",
             max_length=16,
         )
@@ -35,30 +34,30 @@ class ServerMenu(Menu):
         self.name_box.cursor_position = len("")
 
         self.ip_box = TextBox(
-            pygame.Vector2((display_width - text_box_width) / 2, 220),
-            pygame.Vector2(text_box_width, 40),
+            Vec2((display_width - text_box_width) / 2, 220),
+            Vec2(text_box_width, 40),
             placeholder="Server IP (default: 127.0.0.1)",
             max_length=15,
         )
 
         self.buttons = [
             Button(
-                pygame.Color(0, 255, 0),
+                (0, 255, 0),
                 "Join",
-                pygame.Vector2(
+                Vec2(
                     (display_width - join_button_width) / 2,
                     320,
                 ),
-                pygame.Vector2(join_button_width, join_button_height),
+                Vec2(join_button_width, join_button_height),
             ),
             Button(
-                pygame.Color(0, 255, 0),
+                (0, 255, 0),
                 "Back",
-                pygame.Vector2(
+                Vec2(
                     (display_width - back_button_width) / 2,
                     display_height - back_button_height - 40,
                 ),
-                pygame.Vector2(back_button_width, back_button_height),
+                Vec2(back_button_width, back_button_height),
             ),
         ]
 
@@ -90,7 +89,7 @@ class ServerMenu(Menu):
             self.title_font,
             "Join server",
             (self.renderer.display.width / 2, 60),
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -103,7 +102,7 @@ class ServerMenu(Menu):
                 self.error_font,
                 self.error_message,
                 (self.renderer.display.width / 2, 285),
-                pygame.Color(255, 80, 80),
+                (255, 80, 80),
                 centered=True,
                 ui=True,
             )

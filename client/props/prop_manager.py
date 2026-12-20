@@ -1,7 +1,6 @@
-import pygame
-
 from client.props.prop import Prop
 from common.prop_data import PropData
+from common.vector import Vec2
 
 
 class PropManager:
@@ -12,7 +11,7 @@ class PropManager:
     def load_props(self, props: list[PropData]) -> None:
         self.props = [Prop(data) for data in props]
 
-    def find_nearest(self, position: pygame.Vector2) -> Prop | None:
+    def find_nearest(self, position: Vec2) -> Prop | None:
         nearest = None
         nearest_distance = self.interaction_range
 

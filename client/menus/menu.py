@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
 from client.resource_loader import ImageResource, ResourceLoader
 
 

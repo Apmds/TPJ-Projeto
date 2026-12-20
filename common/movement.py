@@ -4,9 +4,8 @@
 so collisions can stop or push it. Both sides run it with the same inputs so
 the client's prediction matches the server's authoritative result.
 """
-from pygame import Vector2
-
 from common.physics.materials import DRIVE_GAIN
+from common.vector import Vec2
 
 BASE_SPEED = 250.0
 MAX_SPEED = 500.0
@@ -30,6 +29,6 @@ def apply_player_drive(body, data, dt: float) -> None:
     still shove the body for a moment, and mass decides who wins a push.
     """
     update_speed(data, dt)
-    direction = Vector2(data.move_x, data.move_y)
-    target = direction.normalize() * data.speed if direction else Vector2()
+    direction = Vec2(data.move_x, data.move_y)
+    target = direction.normalize() * data.speed if direction else Vec2()
     body.apply_force((target - body.velocity) * (body.mass * DRIVE_GAIN))
