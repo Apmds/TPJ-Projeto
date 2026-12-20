@@ -1,6 +1,6 @@
 import pygame
 
-from client.renderer import Renderer
+from client.renderer import Renderer, Surface
 from client.resource_loader import ImageResource, ResourceLoader
 from common.map_data import TILE
 
@@ -83,7 +83,7 @@ class GameMap:
         return variant
 
     def _build_image(self):
-        surf = pygame.Surface((self.width, self.height))
+        surf = Surface((self.width, self.height))
         fallback = self.tile_images["ground"]
         for r in range(self.rows):
             for c in range(self.cols):

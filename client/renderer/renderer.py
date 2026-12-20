@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 import pygame
-from pygame import Vector2
-from pygame.typing import ColorLike, Point, RectLike
+from common.vector import Vec2
+from pygame.typing import Point, RectLike
 
 from client.camera import Camera
-from client.nine_patch import NinePatch
+from client.renderer.constants import Color, Rect, Surface
+from client.renderer.nine_patch import NinePatch
 from client.resource_loader import FontResource, ResourceLoader
-
-Color = ColorLike
-Surface = pygame.Surface
-Rect = pygame.Rect
 
 
 class Display:
@@ -24,8 +21,8 @@ class Display:
         return self.__surface
 
     @property
-    def size(self) -> Vector2:
-        return Vector2(self.__surface.get_size())
+    def size(self) -> Vec2:
+        return Vec2(self.__surface.get_size())
 
     @property
     def width(self) -> int:
@@ -60,8 +57,8 @@ class Font:
     def render(self, text: str | bytes | None, antialias: bool, color: Color, background: Color | None = None) -> Surface:
         return self.__font.render(text, antialias, color, background)
 
-    def measure(self, text: str | bytes) -> Vector2:
-        return Vector2(self.__font.size(text))
+    def measure(self, text: str | bytes) -> Vec2:
+        return Vec2(self.__font.size(text))
 
 
 class Renderer:
@@ -163,14 +160,14 @@ class Renderer:
     def zoom(self) -> float:
         return self.__camera.zoom if self.__camera is not None else 1.0
 
-    def world_to_screen(self, pos: Point) -> Vector2:
+    def world_to_screen(self, pos: Point) -> Vec2:
         if self.__camera is None:
-            return Vector2(pos)
+            return Vec2(pos)
         return self.__camera.world_to_screen(pos)
 
-    def screen_to_world(self, pos: Point) -> Vector2:
+    def screen_to_world(self, pos: Point) -> Vec2:
         if self.__camera is None:
-            return Vector2(pos)
+            return Vec2(pos)
         return self.__camera.screen_to_world(pos)
 
     def world_rect_to_screen(self, rect: RectLike) -> Rect:
@@ -293,8 +290,8 @@ class Renderer:
     def __zoom(self, ui: bool) -> float:
         return 1.0 if ui else self.zoom
 
-    def __to_screen(self, pos: Point, ui: bool) -> Vector2:
-        return Vector2(pos) if ui else self.world_to_screen(pos)
+    def __to_screen(self, pos: Point, ui: bool) -> Vec2:
+        return Vec2(pos) if ui else self.world_to_screen(pos)
 
     def __rect_to_screen(self, rect: RectLike, ui: bool) -> Rect:
         rect = Rect(rect)

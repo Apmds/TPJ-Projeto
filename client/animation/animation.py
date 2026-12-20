@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import pygame
-
+from client.renderer import Rect, Surface
 from client.resource_loader import ImageResource, ResourceLoader
 
 
@@ -17,7 +16,7 @@ class Animation:
 
     def __init__(
         self,
-        spritesheet: str | pygame.Surface,
+        spritesheet: str | Surface,
         rows: int,
         cols: int,
         frames: list[tuple[int, int]],
@@ -40,7 +39,7 @@ class Animation:
         self.frames = frames
         self.fps = fps
         self.loop = loop
-        self._surfaces: list[pygame.Surface] | None = None
+        self._surfaces: list[Surface] | None = None
 
     @property
     def frame_count(self) -> int:
@@ -50,16 +49,16 @@ class Animation:
     def duration(self) -> float:
         return self.frame_count / self.fps
 
-    def _build_surfaces(self) -> list[pygame.Surface]:
-        if isinstance(self._spritesheet, pygame.Surface):
+    def _build_surfaces(self) -> list[Surface]:
+        if isinstance(self._spritesheet, Surface):
             sheet = self._spritesheet
         else:
             sheet = ResourceLoader.get_instance().get(self._spritesheet, ImageResource).surface
         w = sheet.get_width() // self.cols
         h = sheet.get_height() // self.rows
-        return [sheet.subsurface(pygame.Rect(col * w, row * h, w, h)) for row, col in self.frames]
+        return [sheet.subsurface(Rect(col * w, row * h, w, h)) for row, col in self.frames]
 
-    def get_frame(self, index: int) -> pygame.Surface:
+    def get_frame(self, index: int) -> Surface:
         # Loaded lazily so animations can be defined before the display exists.
         if self._surfaces is None:
             self._surfaces = self._build_surfaces()

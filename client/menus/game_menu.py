@@ -5,7 +5,7 @@ from client.game_world import GameWorld
 from client.network_client import NetworkClient
 from client.player.controller import PlayerController
 from client.renderer import Font, Renderer
-from client.nine_patch import NinePatch
+from client.renderer import NinePatch
 from .menu import Menu
 from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
 

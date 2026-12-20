@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import pygame
-from pygame.typing import ColorLike, Point, RectLike
+from pygame.typing import Point, RectLike
 
+from client.renderer.constants import BLEND_RGB_MULT, SRCALPHA, Color, Rect, Surface
 from client.resource_loader import ImageResource, ResourceLoader
 
 # (left, top, right, bottom), in pixels of the source image
@@ -19,7 +20,7 @@ class NinePatch:
 
     def __init__(
         self,
-        image: str | pygame.Surface,
+        image: str | Surface,
         margins: Margins,
         source: RectLike | None = None,
         padding: Margins | None = None,
@@ -42,12 +43,12 @@ class NinePatch:
         self.surface = surface
         self.margins: Margins = tuple(margins)
         self.padding: Margins = tuple(padding) if padding is not None else self.margins
-        self._cache: dict[tuple[int, int], pygame.Surface] = {}
+        self._cache: dict[tuple[int, int], Surface] = {}
 
         # pieces[row][col]; None where a border is 0 wide or the center is empty
         xs = (0, left, width - right, width)
         ys = (0, top, height - bottom, height)
-        self._pieces: list[list[pygame.Surface | None]] = [
+        self._pieces: list[list[Surface | None]] = [
             [
                 surface.subsurface(xs[c], ys[r], xs[c + 1] - xs[c], ys[r + 1] - ys[r])
                 if xs[c + 1] > xs[c] and ys[r + 1] > ys[r]
@@ -63,7 +64,7 @@ class NinePatch:
         left, top, right, bottom = self.margins
         return left + right, top + bottom
 
-    def render(self, size: Point) -> pygame.Surface:
+    def render(self, size: Point) -> Surface:
         """The patch drawn at `size` (cached, don't modify the result).
 
         When `size` is smaller than the borders, the borders shrink to fit.
@@ -77,24 +78,24 @@ class NinePatch:
             image = self._cache[key] = self._build(width, height)
         return image
 
-    def content_rect(self, rect: RectLike) -> pygame.Rect:
+    def content_rect(self, rect: RectLike) -> Rect:
         """The part of `rect` inside the padding, where content goes."""
-        rect = pygame.Rect(rect)
+        rect = Rect(rect)
         left, top, right, bottom = self.padding
-        return pygame.Rect(
+        return Rect(
             rect.x + left, rect.y + top, max(0, rect.w - left - right), max(0, rect.h - top - bottom)
         )
 
-    def tinted(self, color: ColorLike) -> NinePatch:
+    def tinted(self, color: Color) -> NinePatch:
         """A copy with every pixel multiplied by `color` (alpha kept)."""
         surface = self.surface.copy()
-        surface.fill(color, special_flags=pygame.BLEND_RGB_MULT)
+        surface.fill(color, special_flags=BLEND_RGB_MULT)
         return NinePatch(surface, self.margins, padding=self.padding)
 
     # --------------------------------------------------------------- helpers
 
-    def _build(self, width: int, height: int) -> pygame.Surface:
-        image = pygame.Surface((width, height), pygame.SRCALPHA)
+    def _build(self, width: int, height: int) -> Surface:
+        image = Surface((width, height), SRCALPHA)
         if pygame.display.get_surface() is not None:
             image = image.convert_alpha()
 
@@ -107,7 +108,7 @@ class NinePatch:
         for r in range(3):
             for c in range(3):
                 piece = self._pieces[r][c]
-                dest = pygame.Rect(xs[c], ys[r], xs[c + 1] - xs[c], ys[r + 1] - ys[r])
+                dest = Rect(xs[c], ys[r], xs[c + 1] - xs[c], ys[r + 1] - ys[r])
                 if piece is None or dest.w <= 0 or dest.h <= 0:
                     continue
                 if piece.get_size() == dest.size:
