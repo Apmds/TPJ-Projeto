@@ -1,9 +1,8 @@
-import pygame
-
 from common.messages import MessageType, PlayerRole
 from client.event_manager import Event, EventManager, EventType
 from client.network_client import NetworkClient
-from client.renderer import Font
+from client.renderer.renderer import Font
+from common.vector import Vec2
 from .menu import Menu
 from client.ui.button import Button
 
@@ -39,19 +38,19 @@ class WaitingMenu(Menu):
         back_button_height = 50
         self.buttons = [
             Button(
-                pygame.Color(0, 255, 0),
+                (0, 255, 0),
                 "Back",
-                pygame.Vector2(
+                Vec2(
                     (display_width - back_button_width) / 2,
                     display_height - back_button_height - 40,
                 ),
-                pygame.Vector2(back_button_width, back_button_height),
+                Vec2(back_button_width, back_button_height),
             ),
             Button(
-                pygame.Color(0, 255, 0),
+                (0, 255, 0),
                 "Ready",
-                pygame.Vector2((display_width - 120) / 2, 240),
-                pygame.Vector2(120, 50),
+                Vec2((display_width - 120) / 2, 240),
+                Vec2(120, 50),
             ),
         ]
 
@@ -61,7 +60,7 @@ class WaitingMenu(Menu):
             self.title_font,
             "Waiting room",
             (self.renderer.display.width / 2, 60),
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -72,7 +71,7 @@ class WaitingMenu(Menu):
                 self.content_font,
                 f"{winner}s win!",
                 (self.renderer.display.width / 2, 100),
-                pygame.Color(220, 185, 138),
+                (220, 185, 138),
                 centered=True,
                 ui=True,
             )
@@ -83,7 +82,7 @@ class WaitingMenu(Menu):
                 self.content_font,
                 f"{name}: {status}",
                 (self.renderer.display.width / 2, 180 + index * 40),
-                pygame.Color(255, 255, 255),
+                (255, 255, 255),
                 centered=True,
                 ui=True,
             )
@@ -93,8 +92,8 @@ class WaitingMenu(Menu):
 
     def update(self):
         ready_button = self.buttons[1]
-        ready_button.rect.topleft = (
-            (self.renderer.display.width - ready_button.rect.width) / 2,
+        ready_button.position = Vec2(
+            (self.renderer.display.width - ready_button.width) / 2,
             180 + max(len(self.players), 1) * 40 + 20,
         )
         for button in self.buttons:

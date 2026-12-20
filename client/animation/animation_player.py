@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import pygame
-
 from client.animation.animation import Animation
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
+from client.renderer.constants import Surface
 
 
 class AnimationPlayer:
@@ -58,7 +57,7 @@ class AnimationPlayer:
             self._time += dt
 
     @property
-    def frame(self) -> pygame.Surface | None:
+    def frame(self) -> Surface | None:
         animation = self.current
         if animation is None:
             return None

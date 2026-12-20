@@ -1,9 +1,8 @@
 from enum import Enum, auto
 
-from pygame import Vector2
-
 from common.physics.collider import Collider
 from common.physics.shapes import Bounds
+from common.vector import Vec2
 
 
 class BodyKind(Enum):
@@ -33,7 +32,7 @@ class RigidBody:
         self.collider = collider
         self.position = position
         self.velocity = velocity
-        self.force = Vector2()
+        self.force = Vec2()
         self.kind = kind
         self.mass = mass
         self.restitution = restitution
@@ -45,20 +44,20 @@ class RigidBody:
     # ---------------------------------------------------------------- vectors
 
     @property
-    def position(self) -> Vector2:
+    def position(self) -> Vec2:
         return self._position
 
     @position.setter
     def position(self, position) -> None:
-        self._position = Vector2(position)
+        self._position = Vec2(position)
 
     @property
-    def velocity(self) -> Vector2:
+    def velocity(self) -> Vec2:
         return self._velocity
 
     @velocity.setter
     def velocity(self, velocity) -> None:
-        self._velocity = Vector2(velocity)
+        self._velocity = Vec2(velocity)
 
     def bounds(self) -> Bounds:
         return self.collider.bounds(self._position)
@@ -67,10 +66,10 @@ class RigidBody:
 
     def apply_force(self, force) -> None:
         """Add a force for the next step. Forces are cleared after every step."""
-        self.force += Vector2(force)
+        self.force += Vec2(force)
 
     def clear_forces(self) -> None:
-        self.force = Vector2()
+        self.force = Vec2()
 
     # --------------------------------------------------------------- material
 

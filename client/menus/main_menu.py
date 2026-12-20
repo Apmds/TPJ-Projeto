@@ -1,8 +1,8 @@
 from .menu import Menu
 from client.ui.button import Button
-import pygame
 
-from client.renderer import Font
+from client.renderer.renderer import Font
+from common.vector import Vec2
 
 class MainMenu(Menu):
     def __init__(self):
@@ -17,22 +17,22 @@ class MainMenu(Menu):
 
         self.buttons = [
             Button(
-                pygame.color.Color(0, 255, 0),
+                (0, 255, 0),
                 "Play",
-                pygame.Vector2(button_x, first_button_y),
-                pygame.Vector2(button_width, button_height),
+                Vec2(button_x, first_button_y),
+                Vec2(button_width, button_height),
             ),
             Button(
-                pygame.color.Color(0, 255, 0),
+                (0, 255, 0),
                 "Options",
-                pygame.Vector2(button_x, first_button_y + button_height + button_spacing),
-                pygame.Vector2(button_width, button_height),
+                Vec2(button_x, first_button_y + button_height + button_spacing),
+                Vec2(button_width, button_height),
             ),
             Button(
-                pygame.color.Color(0, 255, 0),
+                (0, 255, 0),
                 "Quit",
-                pygame.Vector2(button_x, first_button_y + 2 * (button_height + button_spacing)),
-                pygame.Vector2(button_width, button_height),
+                Vec2(button_x, first_button_y + 2 * (button_height + button_spacing)),
+                Vec2(button_width, button_height),
             ),
         ]
 
@@ -42,7 +42,7 @@ class MainMenu(Menu):
             self.title_font,
             "Hidey Pew-Pew",
             (self.renderer.display.width / 2, 100),
-            pygame.Color(255, 255, 255),
+            (255, 255, 255),
             centered=True,
             ui=True,
         )
@@ -52,7 +52,7 @@ class MainMenu(Menu):
 
     def update(self):
         for button in self.buttons:
-            button.position = pygame.Vector2((self.renderer.display.width - button.width) / 2, button.position.y)
+            button.position = Vec2((self.renderer.display.width - button.width) / 2, button.position.y)
             button.update()
 
     def close(self):

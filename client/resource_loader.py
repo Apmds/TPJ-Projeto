@@ -4,7 +4,8 @@ from abc import ABC, abstractmethod
 from pathlib import Path, PurePosixPath
 from typing import Self
 
-import pygame
+from client.renderer.backend import LoadError, load_font, load_image, new_surface
+from client.renderer.constants import RawFont, Surface
 
 # Every resource path is relative to this folder, e.g. "player/gun.png".
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
@@ -37,22 +38,17 @@ class Resource(ABC):
 
 
 class ImageResource(Resource):
-    def __init__(self, path: str, surface: pygame.Surface, empty: bool = False) -> None:
+    def __init__(self, path: str, surface: Surface, empty: bool = False) -> None:
         super().__init__(path, empty)
         self.surface = surface
 
     @classmethod
     def load(cls, path: str, file: Path) -> Self:
-        surface = pygame.image.load(file)
-        # convert_alpha needs a display; keep the raw surface without one
-        if pygame.display.get_surface() is not None:
-            surface = surface.convert_alpha()
-        return cls(path, surface)
+        return cls(path, load_image(file))
 
     @classmethod
     def placeholder(cls, path: str) -> Self:
-        surface = pygame.Surface((PLACEHOLDER_SIZE, PLACEHOLDER_SIZE))
-        surface.fill(PLACEHOLDER_COLOR)
+        surface = new_surface((PLACEHOLDER_SIZE, PLACEHOLDER_SIZE), PLACEHOLDER_COLOR)
         return cls(path, surface, empty=True)
 
 
@@ -63,7 +59,7 @@ class FontResource(Resource):
     def __init__(self, path: str, file: Path | None, empty: bool = False) -> None:
         super().__init__(path, empty)
         self.file = file
-        self._sizes: dict[int, pygame.font.Font] = {}
+        self._sizes: dict[int, RawFont] = {}
 
     @classmethod
     def load(cls, path: str, file: Path) -> Self:
@@ -75,10 +71,10 @@ class FontResource(Resource):
     def placeholder(cls, path: str) -> Self:
         return cls(path, None, empty=True)
 
-    def font(self, size: int) -> pygame.font.Font:
+    def font(self, size: int) -> RawFont:
         font = self._sizes.get(size)
         if font is None:
-            font = self._sizes[size] = pygame.font.Font(self.file, size)
+            font = self._sizes[size] = load_font(self.file, size)
         return font
 
 class ResourceLoader:
@@ -121,7 +117,7 @@ class ResourceLoader:
         key = self._key(path)
         try:
             resource = kind.load(key, self.full_path(key))
-        except (OSError, pygame.error) as error:
+        except (OSError, LoadError) as error:
             print(f"[resources] could not load {kind.__name__} '{key}': {error}")
             resource = kind.placeholder(key)
         self._resources[key] = resource

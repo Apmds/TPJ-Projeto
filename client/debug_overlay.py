@@ -12,11 +12,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-import pygame
-
 from client.input.actions import InputAction
 from client.input.input_handler import InputHandler
-from client.renderer import Font, Renderer
+from client.renderer.renderer import Font, Renderer
+from client.renderer.constants import Surface, SRCALPHA
 
 Section = Callable[[], list[str]]
 WorldLayer = Callable[[Renderer], None]
@@ -46,7 +45,7 @@ class DebugOverlay:
         self.enabled = False
         self.sections: dict[str, Section] = {}
         self.world_layers: dict[str, WorldLayer] = {}
-        self._font: Font | None = None  # made on first draw, after pygame.font.init()
+        self._font: Font | None = None
 
     def toggle(self) -> None:
         self.enabled = not self.enabled
@@ -99,7 +98,7 @@ class DebugOverlay:
         height = len(lines) * line_height + 2 * PANEL_PADDING
         left = renderer.display.width - width - PANEL_MARGIN
 
-        panel = pygame.Surface((width, height), pygame.SRCALPHA)
+        panel = Surface((width, height), SRCALPHA)
         panel.fill(PANEL_COLOR)
         renderer.blit(panel, (left, PANEL_MARGIN), scale=False, ui=True)
 

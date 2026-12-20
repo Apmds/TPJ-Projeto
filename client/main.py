@@ -1,5 +1,5 @@
 from client.game import Game
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
 
 def main():
     renderer = Renderer.get_instance()

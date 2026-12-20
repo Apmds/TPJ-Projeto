@@ -8,7 +8,7 @@ from client.event_manager import Event, EventManager, EventType
 from client.input.input_handler import InputHandler
 from client.input.input_settings import load_input_map
 from client.local_server import LocalServer
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
 
 HOST_CONNECT_TIMEOUT = 1.0  # seconds a hosted server gets to start and accept us
 SESSION_MENUS = (WaitingMenu, GameMenu)  # menus that keep a session (and a hosted server) alive

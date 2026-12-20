@@ -3,19 +3,21 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar
 
-import pygame
+from client.input.input_handler import InputHandler
+from client.event_manager import Event, EventManager, EventMouse, EventType
+from client.renderer.nine_patch import NinePatch
+from client.renderer.constants import Color
+from client.renderer.renderer import Font, Renderer
 from common.fsm import FSM, State, Transition
-from client.event_manager import Event, EventManager, EventType
-from client.nine_patch import NinePatch
-from client.renderer import Font, Renderer
+from common.vector import Vec2
 
 DEFAULT_BUTTON_IMAGE = "buttons/button.png"
 DEFAULT_BUTTON_MARGINS = (12, 12, 12, 15)
 
 
 class ButtonState(State):
-    def get_color(self, base_color: pygame.Color) -> pygame.Color:
-        return pygame.Color(base_color)
+    def get_color(self, base_color: Color) -> Color:
+        return Renderer.make_color(base_color)
 
 
 class NormalState(ButtonState):
@@ -27,25 +29,19 @@ class HoverState(ButtonState):
     def __init__(self) -> None:
         super().__init__("Hover")
 
-    def get_color(self, base_color: pygame.Color) -> pygame.Color:
-        color = pygame.Color(base_color)
-        hsla = color.hsla
-        color.hsla = (hsla[0], hsla[1], hsla[2] * 0.8, hsla[3])
-        return color
+    def get_color(self, base_color: Color) -> Color:
+        return Renderer.darken_color(base_color, 0.8)
 
 
 class HeldDownState(ButtonState):
     def __init__(self) -> None:
         super().__init__("HeldDown")
 
-    def get_color(self, base_color: pygame.Color) -> pygame.Color:
-        color = pygame.Color(base_color)
-        hsla = color.hsla
-        color.hsla = (hsla[0], hsla[1], hsla[2] * 0.6, hsla[3])
-        return color
+    def get_color(self, base_color: Color) -> Color:
+        return Renderer.darken_color(base_color, 0.6)
 
 
-WHITE = pygame.Color(255, 255, 255)
+WHITE: Color = Renderer.make_color((255, 255, 255))
 
 
 @dataclass
@@ -60,7 +56,7 @@ class ButtonStyle:
     normal: NinePatch | None = None
     hover: NinePatch | None = None
     pressed: NinePatch | None = None
-    text_color: pygame.Color = field(default_factory=lambda: pygame.Color(WHITE))
+    text_color: Color = field(default_factory=lambda: Renderer.make_color(WHITE))
 
     __default: ClassVar[ButtonStyle | None] = None
 
@@ -89,19 +85,21 @@ class ButtonStyle:
 class Button:
     def __init__(
         self,
-        color: pygame.Color,
+        color: Color,
         text: str,
-        position: pygame.Vector2,
-        size: pygame.Vector2,
+        position: Vec2,
+        size: Vec2,
         font_size: int = 34,
         style: ButtonStyle= ButtonStyle.default(),
     ):
         self.text = text
-        self.color = pygame.Color(color)
-        self.rect = pygame.Rect(position.x, position.y, size.x, size.y)
+        self.color = Renderer.make_color(color)
+        self._position = (int(position.x), int(position.y))
+        self._size = (int(size.x), int(size.y))
 
         self.font = Font(size=font_size)
         self.renderer = Renderer.get_instance()
+        self.input = InputHandler.get_instance()
         self.event_manager = EventManager.get_instance()
         self.style = style
 
@@ -124,30 +122,32 @@ class Button:
         self._was_pressed = False
 
     @property
-    def position(self) -> pygame.Vector2:
-        return pygame.Vector2(self.rect.topleft)
+    def position(self) -> Vec2:
+        return Vec2(self._position)
     
     @position.setter
     def position(self, position):
-        self.rect.left = position.x
-        self.rect.top = position.y
+        self._position = (int(position[0]), int(position[1]))
 
     @property
-    def size(self) -> pygame.Vector2:
-        return pygame.Vector2(self.rect.width, self.rect.height)
+    def size(self) -> Vec2:
+        return Vec2(self._size)
 
     @size.setter
     def size(self, size):
-        self.rect.width = size.x
-        self.rect.height = size.y
+        self._size = (int(size.x), int(size.y))
 
     @property
     def width(self):
-        return self.rect.width
+        return self._size[0]
 
     @property
     def height(self):
-        return self.rect.height
+        return self._size[1]
+
+    @property
+    def center_y(self) -> int:
+        return self._position[1] + self.height // 2
 
     @property
     def hover(self) -> bool:
@@ -158,17 +158,19 @@ class Button:
         return self.fsm.current == self.held_down_state
 
     def draw(self):
+        position = self._position
+        size = self._size
         patch = self.style.patch_for(self.fsm.current)
         if patch is not None:
-            self.renderer.draw_nine_patch(patch, self.rect.topleft, self.rect.size, ui=True)
-            text_center = patch.content_rect(self.rect).center
+            patch.draw(position, size, ui=True)
+            text_center = patch.content_rect((position, size)).center
         else:
             if isinstance(self.fsm.current, ButtonState):
                 background_color = self.fsm.current.get_color(self.color)
             else:
-                background_color = pygame.Color(self.color)
-            self.renderer.draw_rect(background_color, self.rect.topleft, self.rect.size, ui=True)
-            text_center = self.rect.center
+                background_color = Renderer.make_color(self.color)
+            self.renderer.draw_rect(background_color, position, size, ui=True)
+            text_center = (position[0] + size[0] // 2, position[1] + size[1] // 2)
         self.renderer.draw_text(
             self.font,
             self.text,
@@ -179,9 +181,11 @@ class Button:
         )
 
     def update(self):
-        mouse_pos = pygame.mouse.get_pos()
-        is_hover = self.rect.collidepoint(mouse_pos[0], mouse_pos[1])
-        is_pressed = pygame.mouse.get_pressed()[0]
+        mouse_pos = self.input.mouse_position()
+        x, y = self._position
+        width, height = self._size
+        is_hover = x <= mouse_pos[0] < x + width and y <= mouse_pos[1] < y + height
+        is_pressed = self.input.is_mouse_button_pressed(EventMouse.LEFT)
 
         event = None
 

@@ -2,9 +2,8 @@ import math
 import random
 import logging
 from collections import deque
+from pathlib import Path
 from typing import NamedTuple
-
-import pygame
 
 from common.protocol import Connection, Protocol
 from common.bullet_data import BulletData
@@ -20,7 +19,7 @@ from common.player_data import PlayerData
 from common.prop_data import PropData
 from common.prop_types import PROP_TYPES
 from common.rules import can_shoot, is_frozen
-from pathlib import Path
+from common.vector import Vec2
 from common.map_data import MapData
 from common.timer import Timer
 
@@ -35,6 +34,17 @@ TIMER_SEND_INTERVAL = 1.0   # seconds between timer messages to the clients
 # one per tick, so the queue stays short; past this the oldest are skipped, so a
 # client whose inputs bunched up isn't left behind for good.
 MAX_QUEUED_INPUTS = 4
+
+
+def _footprint(center_x: int, center_y: int, width: int, height: int) -> tuple[int, int, int, int]:
+    left = center_x - width // 2
+    top = center_y - height // 2
+    return left, top, left + width, top + height
+
+
+def _overlaps(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
 
 class ServerBullet(NamedTuple):
     data: BulletData
@@ -201,7 +211,7 @@ class GameState:
         if not math.isfinite(message.aim_angle):  # a float32 from the wire can be NaN/inf
             return
 
-        direction = pygame.Vector2(math.cos(message.aim_angle), math.sin(message.aim_angle))
+        direction = Vec2(math.cos(message.aim_angle), math.sin(message.aim_angle))
         data = BulletData(player.name, message.shot_seq, self._next_bullet_id())
         bullet_body = make_bullet_body(body.position + direction * MUZZLE_DISTANCE, direction, owner=data)
         self.physics.world.add_body(bullet_body)
@@ -356,11 +366,10 @@ class GameState:
             if not self.map.fits_on_ground(x, y, width / 2, height / 2):
                 continue
             # the box includes the gap so props never touch
-            box = pygame.Rect(0, 0, width + PROP_GAP, height + PROP_GAP)
-            box.center = (int(x), int(y))
-            if box.collidelist(footprints) != -1:
+            footprint = _footprint(int(x), int(y), width + PROP_GAP, height + PROP_GAP)
+            if any(_overlaps(footprint, other) for other in footprints):
                 continue
-            footprints.append(box)
+            footprints.append(footprint)
             return PropData(x, y, type_id)
         return None
 

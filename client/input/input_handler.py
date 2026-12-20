@@ -108,6 +108,14 @@ class InputHandler:
     def strength(self, action: InputAction) -> float:
         return self.states[action].strength
 
+    def mouse_position(self) -> tuple[int, int]:
+        """Current mouse position in window coordinates."""
+        return pygame.mouse.get_pos()
+
+    def is_mouse_button_pressed(self, button: int) -> bool:
+        """Whether a mouse button is currently held."""
+        return button in self.raw.mouse_down
+
     # ------------------------------------------------------------- remapping
 
     @property

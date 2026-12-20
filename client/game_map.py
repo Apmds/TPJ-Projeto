@@ -1,6 +1,5 @@
-import pygame
-
-from client.renderer import Renderer
+from client.renderer.renderer import Renderer
+from client.renderer.constants import Surface
 from client.resource_loader import ImageResource, ResourceLoader
 from common.map_data import TILE
 
@@ -58,10 +57,10 @@ class GameMap:
         images = {}
         for kind, (col, row) in TILE_CELLS.items():
             cell = sheet.subsurface(col * SHEET_TILE, row * SHEET_TILE, SHEET_TILE, SHEET_TILE)
-            images[kind] = pygame.transform.scale(cell, (TILE, TILE))   # 16 -> 32, stays sharp
+            images[kind] = Renderer.scale_surface(cell, (TILE, TILE))   # 16 -> 32, stays sharp
         for variant, (col, row) in WALL_TILE_CELLS.items():
             cell = sheet.subsurface(col * SHEET_TILE, row * SHEET_TILE, SHEET_TILE, SHEET_TILE)
-            images[f"wall_{variant}"] = pygame.transform.scale(cell, (TILE, TILE))
+            images[f"wall_{variant}"] = Renderer.scale_surface(cell, (TILE, TILE))
         return images
 
     def _is_background(self, row, col):
@@ -83,7 +82,7 @@ class GameMap:
         return variant
 
     def _build_image(self):
-        surf = pygame.Surface((self.width, self.height))
+        surf = Surface((self.width, self.height))
         fallback = self.tile_images["ground"]
         for r in range(self.rows):
             for c in range(self.cols):
