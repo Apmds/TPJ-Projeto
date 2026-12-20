@@ -161,7 +161,7 @@ class Button:
         size = self._size
         patch = self.style.patch_for(self.fsm.current)
         if patch is not None:
-            self.renderer.draw_nine_patch(patch, position, size, ui=True)
+            patch.draw(position, size, ui=True)
             text_center = patch.content_rect((position, size)).center
         else:
             if isinstance(self.fsm.current, ButtonState):

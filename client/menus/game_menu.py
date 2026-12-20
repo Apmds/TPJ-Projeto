@@ -56,7 +56,7 @@ class GameMenu(Menu):
             (display_width - self.timer_panel_size[0]) // 2,
             top_row_y - self.timer_panel_size[1] // 2,
         )
-        self.renderer.draw_nine_patch(self.panel, timer_pos, self.timer_panel_size, ui=True)
+        self.panel.draw(timer_pos, self.timer_panel_size, ui=True)
         self.renderer.draw_text(
             self.hud_font,
             self.timer_text(),
@@ -71,7 +71,7 @@ class GameMenu(Menu):
             display_width - 20 - self.hp_panel_size[0],
             top_row_y - self.hp_panel_size[1] // 2,
         )
-        self.renderer.draw_nine_patch(self.panel, hp_pos, self.hp_panel_size, ui=True)
+        self.panel.draw(hp_pos, self.hp_panel_size, ui=True)
         self.renderer.draw_text(
             self.hud_font,
             hp_text,

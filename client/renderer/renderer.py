@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import pygame
+from common.rect import Rect, RectLike
 from common.vector import Vec2
-from pygame.typing import Point, RectLike
+from pygame.typing import Point
 
 from client.camera import Camera
-from client.renderer.constants import Color, Rect, Surface
-from client.renderer.nine_patch import NinePatch
+from client.renderer.constants import Color, Surface
 from client.resource_loader import FontResource, ResourceLoader
 
 
@@ -34,7 +34,7 @@ class Display:
 
     @property
     def rect(self) -> Rect:
-        return self.__surface.get_rect()
+        return Rect((0, 0), self.__surface.get_size())
 
     def set_caption(self, caption: str) -> None:
         pygame.display.set_caption(caption)
@@ -105,6 +105,24 @@ class Renderer:
         hsla = color.hsla
         color.hsla = (hsla[0], hsla[1], hsla[2] * factor, hsla[3])
         return color
+
+    # -------------------------------------------------------------- surfaces
+
+    @staticmethod
+    def flip_surface(surface: Surface, flip_x: bool, flip_y: bool) -> Surface:
+        return pygame.transform.flip(surface, flip_x, flip_y)
+
+    @staticmethod
+    def rotate_surface(surface: Surface, angle: float) -> Surface:
+        """`angle` in degrees, counterclockwise."""
+        return pygame.transform.rotate(surface, angle)
+
+    @staticmethod
+    def scale_surface(surface: Surface, size: Point | float) -> Surface:
+        """Nearest-neighbour scale to `size` (w, h), or by a factor when `size` is a number."""
+        if isinstance(size, (int, float)):
+            return pygame.transform.scale_by(surface, size)
+        return pygame.transform.scale(surface, size)
 
     def quit(self) -> None:
         self.__display = None
@@ -187,9 +205,9 @@ class Renderer:
     ) -> Rect:
         rect = self.__rect_to_screen((pos, size), ui)
         zoom = self.__zoom(ui)
-        return pygame.draw.rect(
+        return Rect(pygame.draw.rect(
             self.__target(surf), color, rect, self.__scale_width(width, zoom), self.__scale_width(border_radius, zoom)
-        )
+        ))
 
     def draw_circle(
         self,
@@ -201,9 +219,9 @@ class Renderer:
         surf: Surface | None = None,
     ) -> Rect:
         zoom = self.__zoom(ui)
-        return pygame.draw.circle(
+        return Rect(pygame.draw.circle(
             self.__target(surf), color, self.__to_screen(center, ui), radius * zoom, self.__scale_width(width, zoom)
-        )
+        ))
 
     def draw_line(
         self,
@@ -215,10 +233,10 @@ class Renderer:
         surf: Surface | None = None,
     ) -> Rect:
         zoom = self.__zoom(ui)
-        return pygame.draw.line(
+        return Rect(pygame.draw.line(
             self.__target(surf), color, self.__to_screen(start, ui), self.__to_screen(end, ui),
             self.__scale_width(width, zoom),
-        )
+        ))
 
     # --------------------------------------------------------------- sprites
 
@@ -229,7 +247,7 @@ class Renderer:
         if scale:
             image = self.__zoomed(image, self.__zoom(ui))
         screen_pos = self.__to_screen(pos, ui)
-        rect = image.get_rect(topleft=(round(screen_pos.x), round(screen_pos.y)))
+        rect = Rect((round(screen_pos.x), round(screen_pos.y)), image.get_size())
         return self.__blit(image, rect, surf)
 
     def blit_centered(
@@ -239,18 +257,9 @@ class Renderer:
         if scale:
             image = self.__zoomed(image, self.__zoom(ui))
         screen_pos = self.__to_screen(center, ui)
-        rect = image.get_rect(center=(round(screen_pos.x), round(screen_pos.y)))
+        rect = Rect((0, 0), image.get_size())
+        rect.center = (round(screen_pos.x), round(screen_pos.y))
         return self.__blit(image, rect, surf)
-
-    def draw_nine_patch(
-        self, patch: NinePatch, pos: Point, size: Point, ui: bool = False, surf: Surface | None = None
-    ) -> Rect | None:
-        """Draw `patch` stretched to `size` with its top-left at `pos`.
-
-        Like `blit`, the whole patch (borders included) zooms with the camera.
-        Off-screen patches are skipped (returns None).
-        """
-        return self.blit(patch.render(size), pos, scale=True, ui=ui, surf=surf)
 
     # ------------------------------------------------------------------ text
 
@@ -283,9 +292,9 @@ class Renderer:
 
     def __blit(self, image: Surface, rect: Rect, surf: Surface | None) -> Rect | None:
         target = self.__target(surf)
-        if not rect.colliderect(target.get_rect()):
+        if not rect.colliderect((0, 0), target.get_size()):
             return None
-        return target.blit(image, rect)
+        return Rect(target.blit(image, rect))
 
     def __zoom(self, ui: bool) -> float:
         return 1.0 if ui else self.zoom
@@ -310,4 +319,4 @@ class Renderer:
         if zoom == 1:
             return image
         # Nearest-neighbour keeps pixel art crisp.
-        return pygame.transform.scale_by(image, zoom)
+        return Renderer.scale_surface(image, zoom)

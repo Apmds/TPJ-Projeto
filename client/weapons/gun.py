@@ -2,28 +2,27 @@ from __future__ import annotations
 
 import math
 
-import pygame
-
 from client.event_manager import Event, EventManager, EventType
-from client.renderer import Renderer
+from client.renderer import Renderer, Surface
 from client.resource_loader import ImageResource, ResourceLoader
 from common.physics.materials import MUZZLE_DISTANCE
+from common.rect import Rect
 from common.vector import Vec2
 from client.player.player import Player
 
 GUN_IMAGE = "player/gun.png"
 ORBIT_RADIUS = 9  # distance from the player's center to the gun's center
 
-_gun_image: pygame.Surface | None = None
+_gun_image: Surface | None = None
 
 
-def _load_gun_image() -> pygame.Surface:
+def _load_gun_image() -> Surface:
     """The gun sprite, pointing right (+x) with the grip below, cropped to its
     visible pixels so it is centered on the gun's position. Loaded once."""
     global _gun_image
     if _gun_image is None:
         image = ResourceLoader.get_instance().get(GUN_IMAGE, ImageResource).surface
-        _gun_image = image.subsurface(image.get_bounding_rect()).copy()
+        _gun_image = image.subsurface(Rect(image.get_bounding_rect())).copy()
     return _gun_image
 
 
@@ -94,6 +93,6 @@ class Gun:
         image = self.image
         if self.direction.x < 0:
             # aiming left: flip so the grip stays below the barrel
-            image = pygame.transform.flip(image, False, True)
-        image = pygame.transform.rotate(image, self.angle)
+            image = Renderer.flip_surface(image, False, True)
+        image = Renderer.rotate_surface(image, self.angle)
         Renderer.get_instance().blit_centered(image, self.position)

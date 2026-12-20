@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import pygame
-from pygame.typing import Point, RectLike
+from common.rect import Rect, RectLike
+from pygame.typing import Point
 
-from client.renderer.constants import BLEND_RGB_MULT, SRCALPHA, Color, Rect, Surface
+from client.renderer.constants import BLEND_RGB_MULT, SRCALPHA, Color, Surface
+from client.renderer.renderer import Renderer
 from client.resource_loader import ImageResource, ResourceLoader
 
 # (left, top, right, bottom), in pixels of the source image
@@ -33,7 +34,7 @@ class NinePatch:
         else:
             surface = image
         if source is not None:
-            surface = surface.subsurface(source)
+            surface = surface.subsurface(Rect(source))
 
         width, height = surface.get_size()
         left, top, right, bottom = margins
@@ -78,6 +79,14 @@ class NinePatch:
             image = self._cache[key] = self._build(width, height)
         return image
 
+    def draw(self, pos: Point, size: Point, ui: bool = False, surf: Surface | None = None) -> Rect | None:
+        """Draw stretched to `size` with the top-left at `pos`.
+
+        Like `Renderer.blit`, the whole patch (borders included) zooms with the camera.
+        Off-screen patches are skipped (returns None).
+        """
+        return Renderer.get_instance().blit(self.render(size), pos, scale=True, ui=ui, surf=surf)
+
     def content_rect(self, rect: RectLike) -> Rect:
         """The part of `rect` inside the padding, where content goes."""
         rect = Rect(rect)
@@ -96,7 +105,7 @@ class NinePatch:
 
     def _build(self, width: int, height: int) -> Surface:
         image = Surface((width, height), SRCALPHA)
-        if pygame.display.get_surface() is not None:
+        if Renderer.get_instance().screen is not None:
             image = image.convert_alpha()
 
         left, top, right, bottom = self.margins
@@ -115,7 +124,7 @@ class NinePatch:
                     image.blit(piece, dest)
                 else:
                     # nearest-neighbour keeps pixel art crisp
-                    image.blit(pygame.transform.scale(piece, dest.size), dest)
+                    image.blit(Renderer.scale_surface(piece, dest.size), dest)
         return image
 
     @staticmethod

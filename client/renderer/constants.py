@@ -5,6 +5,5 @@ from pygame.typing import ColorLike
 
 Color = ColorLike
 Surface = pygame.Surface
-Rect = pygame.Rect
 SRCALPHA = pygame.SRCALPHA
 BLEND_RGB_MULT = pygame.BLEND_RGB_MULT
