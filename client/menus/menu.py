@@ -24,12 +24,12 @@ class Menu(ABC):
 
     @abstractmethod
     def draw(self):
-        raise NotImplemented
+        raise NotImplementedError
 
     @abstractmethod
     def update(self):
-        raise NotImplemented
+        raise NotImplementedError
 
     @abstractmethod
     def close(self):
-        raise NotImplemented
+        raise NotImplementedError

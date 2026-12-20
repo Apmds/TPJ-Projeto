@@ -81,7 +81,6 @@ class GameWorld:
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot)
-        self.props = self.prop_manager.props
 
         self.renderer = Renderer.get_instance()
         self.camera = Camera(self.renderer.display.size, self.player.position, 2)

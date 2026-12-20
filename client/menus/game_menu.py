@@ -15,7 +15,7 @@ from common.vector import Vec2
 class GameMenu(Menu):
     def __init__(self, player_name="Player", network=None, roles=None):
         """`roles`: every player's PlayerRole by name, from the role assign message."""
-        self.renderer = Renderer.get_instance()
+        super().__init__()
         self.title_font = Font(size=30)
         self.hud_font = Font(size=34)
         self.panel = NinePatch(DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS)
