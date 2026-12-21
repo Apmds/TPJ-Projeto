@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from common.config import DEFAULT_HOST, DEFAULT_PORT
+from common.config import DEFAULT_HOST, DEFAULT_PORT, MIN_PLAYERS
 from common.game.enums import PlayerRole
 from common.net.messages import MessageType
 from client.core.event_manager import Event, EventManager, EventType
@@ -92,6 +92,19 @@ class WaitingMenu(Menu):
                 f"{name}: {status}",
                 (self.renderer.display.width / 2, 180 + index * 40),
                 (255, 255, 255),
+                centered=True,
+                ui=True,
+            )
+
+        missing = MIN_PLAYERS - len(self.players)
+        if self.players and missing > 0:  # empty until the server sends the list
+            ready_button = self.buttons[1]
+            plural = "s" if missing > 1 else ""
+            self.renderer.draw_text(
+                self.content_font,
+                f"Waiting for {missing} more player{plural}",
+                (self.renderer.display.width / 2, ready_button.position.y + ready_button.height + 35),
+                (180, 180, 180),
                 centered=True,
                 ui=True,
             )

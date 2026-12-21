@@ -8,6 +8,7 @@ from typing import NamedTuple
 from common.config import (
     BASE_SPEED,
     BULLET_DAMAGE,
+    MIN_PLAYERS,
     MISS_PENALTY,
     MUZZLE_DISTANCE,
 )
@@ -162,7 +163,9 @@ class GameState:
             player.ready = False
 
     def all_ready(self) -> bool:
-        return bool(self.players) and all(player.ready for player in self.players.values())
+        """True when there are enough players to start and all of them are ready."""
+        enough = len(self.players) >= MIN_PLAYERS
+        return enough and all(player.ready for player in self.players.values())
 
     def broadcast(self, message: Message, exclude: Connection | None = None) -> None:
         """Send a message to every registered player, except `exclude`."""

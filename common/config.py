@@ -10,6 +10,8 @@ BULLET_LIFETIME = 1.5
 MUZZLE_DISTANCE = 14
 INTERACTION_RANGE = 70
 
+MIN_PLAYERS = 2  # a round needs at least a seeker and a hider
+
 PREGAME_SECONDS = 15
 ROUND_SECONDS = 30
 
