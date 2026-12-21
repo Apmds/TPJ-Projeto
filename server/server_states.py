@@ -2,11 +2,10 @@ import logging
 
 from common.config import PREGAME_SECONDS, ROUND_SECONDS
 from common.util.fsm import State, Transition
+from common.game.enums import GamePhase, PlayerRole
 from common.net.messages import (
-    GamePhase,
     HeartbeatMessage,
     MessageType,
-    PlayerRole,
     RegisterResponse,
     RegisterResponseCode,
     RoundResultMessage,

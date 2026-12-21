@@ -2,6 +2,8 @@ from enum import IntEnum
 from struct import Struct
 from typing import NamedTuple
 
+from common.game.enums import GamePhase, PlayerRole
+
 class MessageType(IntEnum):
     UNKNOWN = 0
     REGISTER = 1
@@ -200,15 +202,6 @@ class RegisterResponse(Message):
         self.request_id = request_id
         self.response_code = response_code
 
-
-class PlayerRole(IntEnum):
-    HIDER = 0
-    SEEKER = 1
-
-class GamePhase(IntEnum):
-    WAITING_ROOM = 0
-    PREGAME = 1
-    GAMEPLAY = 2
 
 class PlayerRoleAssignMessage(Message):
     """Message sent by the server to assign roles to all players."""

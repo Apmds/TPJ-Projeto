@@ -10,7 +10,7 @@ from client.renderer.renderer import Font, Renderer
 from client.renderer.nine_patch import NinePatch
 from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
 
-from common.net.messages import GamePhase
+from common.game.enums import GamePhase
 from common.util.vector import Vec2
 
 class GameMenu(Menu):

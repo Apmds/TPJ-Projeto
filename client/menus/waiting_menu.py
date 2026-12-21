@@ -1,7 +1,8 @@
 from collections.abc import Callable
 
 from common.config import DEFAULT_HOST, DEFAULT_PORT
-from common.net.messages import MessageType, PlayerRole
+from common.game.enums import PlayerRole
+from common.net.messages import MessageType
 from client.core.event_manager import Event, EventManager, EventType
 from client.menus.menu import Menu
 from client.net.network_client import NetworkClient

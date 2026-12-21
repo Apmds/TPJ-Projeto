@@ -1,5 +1,5 @@
 """Game rules shared by the server and the clients."""
-from common.net.messages import GamePhase, PlayerRole
+from common.game.enums import GamePhase, PlayerRole
 from common.game.player_data import PlayerData
 
 

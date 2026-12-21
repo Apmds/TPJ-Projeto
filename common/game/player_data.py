@@ -1,4 +1,4 @@
-from common.net.messages import PlayerRole
+from common.game.enums import PlayerRole
 from common.config import BASE_SPEED, MAX_HP as DEFAULT_MAX_HP
 from common.game.prop_types import PropTypeId
 

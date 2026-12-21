@@ -3,7 +3,8 @@ from collections.abc import Callable
 from random import randint
 
 from common.game.bullet_data import BulletData
-from common.net.messages import BulletState, GamePhase, Message, MessageType, PlayerRole, PlayerState, PropState
+from common.game.enums import GamePhase, PlayerRole
+from common.net.messages import BulletState, Message, MessageType, PlayerState, PropState
 from common.game.rules import is_frozen
 from common.game.prop_data import PropData
 from common.util.vector import Vec2

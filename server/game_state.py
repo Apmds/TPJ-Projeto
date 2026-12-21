@@ -13,14 +13,13 @@ from common.config import (
 )
 from common.net.protocol import Connection, Protocol
 from common.game.bullet_data import BulletData
+from common.game.enums import GamePhase, PlayerRole
 from common.net.messages import (
     NO_SHOOTER,
-    GamePhase,
     MapLoadMessage,
     Message,
     PlayerInputMessage,
     PlayerListUpdateMessage,
-    PlayerRole,
     PlayerRoleAssignMessage,
     SpawnBulletMessage,
     TimerUpdateMessage,

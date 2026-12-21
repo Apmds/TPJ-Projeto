@@ -8,7 +8,7 @@ from common.util.fsm import FSM, State, Transition
 from common.config import ACCELERATION, BASE_SPEED, MAX_SPEED
 from common.physics.body import RigidBody
 from common.physics.entities import set_player_morph
-from common.net.messages import PlayerRole
+from common.game.enums import PlayerRole
 from common.game.player_data import PlayerData
 from common.game.prop_types import PropTypeId, get_prop_type
 from common.util.vector import Vec2
