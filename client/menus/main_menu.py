@@ -14,6 +14,7 @@ class MainMenu(Menu):
         change_menu: Callable[[Menu], None],
         show_main_menu: Callable[[], None],
         quit_game: Callable[[], None],
+        host_game: Callable[[ServerMenu, str], None],
     ):
         super().__init__(change_menu, show_main_menu)
         self.title_font = Font(size=80)
@@ -30,7 +31,7 @@ class MainMenu(Menu):
                 Vec2(button_x, first_button_y),
                 Vec2(button_width, button_height),
                 on_click=lambda _: self.change_menu(
-                    ServerMenu(self.change_menu, self.show_main_menu)
+                    ServerMenu(self.change_menu, self.show_main_menu, host_game)
                 ),
             ),
             Button(

@@ -17,6 +17,12 @@ SETTINGS_INPUT_MAP_KEY = "input_map"
 # Inputs kept for replay: 1 s at one input per frame. If the server falls further
 # behind, the oldest are dropped and can't be replayed.
 MAX_PENDING_INPUTS = 60
+# REGISTER is resent at this rate until answered: the server may not be up yet or the datagram lost
+REGISTER_RETRY_INTERVAL = 0.1
+
+# Hosting (server spawned by the client)
+HOST_CONNECT_TIMEOUT = 1.0  # seconds a hosted server gets to start and accept us
+LOCAL_SERVER_STOP_TIMEOUT = 1.0  # seconds to wait for a clean exit before killing
 
 # Rendered sizes kept per patch. Widgets rarely change size, so this stays small.
 NINE_PATCH_CACHE_LIMIT = 32

@@ -19,7 +19,8 @@ from common.net.messages import (
     SpawnBulletMessage,
 )
 from client.core.event_manager import Event, EventManager, EventType
-from client.config import MAX_PENDING_INPUTS
+from client.config import MAX_PENDING_INPUTS, REGISTER_RETRY_INTERVAL
+
 
 class PendingInput(NamedTuple):
     """A player input the server hasn't acknowledged yet, kept to replay on top of the server's state."""
@@ -53,9 +54,11 @@ class NetworkClient:
         )
         self.connection.setblocking(False)
         print(f"Connecting to game server at {host}:{port}...")
-        Protocol.send_message(
-            self.connection, RegisterMessage(self.player_name)
-        )
+        self._send_register()
+
+    def _send_register(self) -> None:
+        Protocol.send_message(self.connection, RegisterMessage(self.player_name))
+        self.last_register_sent = time.monotonic()
 
     def set_ready(self, ready: bool = True) -> None:
         if self.connection is None or not self.registered:
@@ -76,6 +79,9 @@ class NetworkClient:
             return
 
         now = time.monotonic()
+        if not self.registered and now - self.last_register_sent >= REGISTER_RETRY_INTERVAL:
+            self._send_register()
+
         if now - self.last_heartbeat_sent >= self.heartbeat_interval:
             Protocol.send_message(self.connection, HeartbeatMessage(self.player_name))
             self.last_heartbeat_sent = now
@@ -119,6 +125,12 @@ class NetworkClient:
                 message = Protocol.receive_message(self.connection)
             except BlockingIOError:
                 break
+            except ConnectionResetError:
+                # Windows: a datagram we sent hit a closed port (server not up yet)
+                if self.registered:
+                    raise  # server gone mid-session: a normal connection failure
+                readable, _, _ = select.select([self.connection.sock], [], [], 0)
+                continue
 
             if message is None:
                 readable, _, _ = select.select([self.connection.sock], [], [], 0)
@@ -145,6 +157,8 @@ class NetworkClient:
             )
 
     def _handle_register_response(self, message: RegisterResponse) -> None:
+        if self.registered:
+            return  # answer to a resent REGISTER: the server reports our own name as taken
         response_code = message.response_code
         if response_code == RegisterResponseCode.OK:
             self.registered = True
