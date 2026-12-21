@@ -29,7 +29,7 @@ class GameMenu(Menu):
         self.hud_font = Font(size=34)
         self.panel = NinePatch(DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS)
         self.timer_panel_size = (400, 60)
-        self.hp_panel_size = (85, 45)
+        self.hp_panel_size = (100, 45)
         self.player_name = player_name.encode("utf-8")[:16]
         self.event_manager = EventManager.get_instance()
         self.world = GameWorld(self.player_name.decode("utf-8", errors="replace"), roles)

@@ -124,8 +124,8 @@ class PreGameState(ServerState):
 
     def enter(self, server):
         super().enter(server)
-        server.game.new_round()     # new props and map id
         server.game.assign_roles()
+        server.game.new_round()     # new props and map id
         server.game.send_map()
         server.game.start_phase(GamePhase.PREGAME, PREGAME_SECONDS)
 
