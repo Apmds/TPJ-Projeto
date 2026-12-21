@@ -1,9 +1,11 @@
+from collections.abc import Callable
+
 from common.net.messages import MessageType, PlayerRole
 from client.core.event_manager import Event, EventManager, EventType
+from client.menus.menu import Menu
 from client.net.network_client import NetworkClient
 from client.renderer.renderer import Font
 from common.util.vector import Vec2
-from .menu import Menu
 from client.ui.button import Button
 
 
@@ -15,8 +17,11 @@ class WaitingMenu(Menu):
         winning_role=None,
         host="127.0.0.1",
         port=50007,
+        *,
+        change_menu: Callable[[Menu], None],
+        show_main_menu: Callable[[], None],
     ):
-        super().__init__()
+        super().__init__(change_menu, show_main_menu)
         self.title_font = Font(size=45)
         self.content_font = Font(size=30)
         self.player_name = player_name.encode("utf-8")[:16]
@@ -45,12 +50,14 @@ class WaitingMenu(Menu):
                     display_height - back_button_height - 40,
                 ),
                 Vec2(back_button_width, back_button_height),
+                on_click=lambda _: self.show_main_menu(),
             ),
             Button(
                 (0, 255, 0),
                 "Ready",
                 Vec2((display_width - 120) / 2, 240),
                 Vec2(120, 50),
+                on_click=lambda _: self.set_ready(),
             ),
         ]
 
@@ -87,8 +94,7 @@ class WaitingMenu(Menu):
                 ui=True,
             )
 
-        for button in self.buttons:
-            button.draw()
+        self.draw_buttons()
 
     def update(self):
         ready_button = self.buttons[1]
@@ -96,8 +102,7 @@ class WaitingMenu(Menu):
             (self.renderer.display.width - ready_button.width) / 2,
             180 + max(len(self.players), 1) * 40 + 20,
         )
-        for button in self.buttons:
-            button.update()
+        self.update_buttons()
 
         try:
             self.network.update()

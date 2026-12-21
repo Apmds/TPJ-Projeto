@@ -45,7 +45,7 @@ class ServerState(State):
                 return None
             game.queue_player_input(conn, message)
         elif message.message_type is MessageType.SPAWN_BULLET:
-            game.spawn_bullet(conn, message)  # only works during gameplay, see common.game.rules
+            game.spawn_bullet(conn, message)  # only works during gameplay
         else:
             logging.debug(f"Unhandled message type {message.message_type.name} in {self.name} state")
         return None

@@ -1,18 +1,24 @@
 import ipaddress
+from collections.abc import Callable
 
+from client.menus.menu import Menu
+from client.menus.waiting_menu import WaitingMenu
 from client.renderer.renderer import Font
 from client.ui.button import Button
 from client.ui.text_box import TextBox
 from common.util.vector import Vec2
-from .menu import Menu
 
 
 class ServerMenu(Menu):
     DEFAULT_HOST = "127.0.0.1"
     DEFAULT_PORT = 50007
 
-    def __init__(self):
-        super().__init__()
+    def __init__(
+        self,
+        change_menu: Callable[[Menu], None],
+        show_main_menu: Callable[[], None],
+    ):
+        super().__init__(change_menu, show_main_menu)
         self.title_font = Font(size=45)
         self.error_font = Font(size=30)
         self.error_message = ""
@@ -49,6 +55,7 @@ class ServerMenu(Menu):
                     320,
                 ),
                 Vec2(join_button_width, join_button_height),
+                on_click=lambda _: self.join_server(),
             ),
             Button(
                 (0, 255, 0),
@@ -58,13 +65,11 @@ class ServerMenu(Menu):
                     display_height - back_button_height - 40,
                 ),
                 Vec2(back_button_width, back_button_height),
+                on_click=lambda _: self.show_main_menu(),
             ),
         ]
 
-    def get_connection(self, button):
-        if button.text != "Join":
-            return None
-
+    def get_connection(self) -> tuple[str, int, str] | None:
         player_name = self.name_box.text.strip()
         if not player_name:
             self.error_message = "Enter a player name"
@@ -82,6 +87,22 @@ class ServerMenu(Menu):
 
         self.error_message = ""
         return host, self.DEFAULT_PORT, player_name
+
+    def join_server(self) -> None:
+        connection = self.get_connection()
+        if connection is None:
+            return
+
+        host, port, player_name = connection
+        self.change_menu(
+            WaitingMenu(
+                player_name,
+                host=host,
+                port=port,
+                change_menu=self.change_menu,
+                show_main_menu=self.show_main_menu,
+            )
+        )
 
     def draw(self):
         self.draw_background()
@@ -107,12 +128,10 @@ class ServerMenu(Menu):
                 ui=True,
             )
 
-        for button in self.buttons:
-            button.draw()
+        self.draw_buttons()
 
     def update(self):
-        for button in self.buttons:
-            button.update()
+        self.update_buttons()
 
     def close(self):
         self.name_box.dispose()
