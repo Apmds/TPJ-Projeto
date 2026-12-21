@@ -14,19 +14,6 @@ from client.world.player.player import Player
 GUN_IMAGE = "player/gun.png"
 ORBIT_RADIUS = 9  # distance from the player's center to the gun's center
 
-_gun_image: Surface | None = None
-
-
-def _load_gun_image() -> Surface:
-    """The gun sprite, pointing right (+x) with the grip below, cropped to its
-    visible pixels so it is centered on the gun's position. Loaded once."""
-    global _gun_image
-    if _gun_image is None:
-        image = ResourceLoader.get_instance().get(GUN_IMAGE, ImageResource).surface
-        _gun_image = image.subsurface(Rect(image.get_bounding_rect())).copy()
-    return _gun_image
-
-
 class Gun:
     """A gun held by a player. It orbits the player at ORBIT_RADIUS, pointing
     along `direction` (set with `aim_at`). Shooting posts a GUN_SHOT event; the
@@ -39,7 +26,7 @@ class Gun:
 
     def __init__(self, owner: Player) -> None:
         self.owner: Player = owner
-        self.image = _load_gun_image()
+        self.image = ResourceLoader.get_instance().get(GUN_IMAGE, ImageResource).surface
         self.shot_seq = 0  # number of the last shot (16 bit, wraps), see BulletData
 
     @property
