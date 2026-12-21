@@ -1,6 +1,5 @@
 from collections.abc import Callable
 
-from client.input.input_handler import InputHandler
 from client.menus.key_remap_menu import KeyRemapMenu
 from client.menus.server_menu import ServerMenu
 from .menu import Menu
@@ -12,7 +11,6 @@ from common.util.vector import Vec2
 class MainMenu(Menu):
     def __init__(
         self,
-        input_handler: InputHandler,
         change_menu: Callable[[Menu], None],
         show_main_menu: Callable[[], None],
         quit_game: Callable[[], None],
@@ -43,7 +41,6 @@ class MainMenu(Menu):
                 Vec2(button_width, button_height),
                 on_click=lambda _: self.change_menu(
                     KeyRemapMenu(
-                        input_handler,
                         self.change_menu,
                         self.show_main_menu,
                     )

@@ -26,6 +26,7 @@ class Game:
         self.debug_overlay = DebugOverlay.get_instance()
         self.debug_overlay.add_section("Game", self.debug_lines)
 
+        self.next_menu: Menu | None = None
         self.current_menu = self.create_main_menu()
 
     def run(self):
@@ -34,6 +35,7 @@ class Game:
             self.event_manager.handle_events()
             if not self.running:
                 break
+            self.switch_menu()
             self.input_handler.update()
 
             self.update()
@@ -43,8 +45,15 @@ class Game:
             self.renderer.end_frame(60)
 
     def change_menu(self, menu: Menu) -> None:
+        if self.next_menu is not None:
+            self.next_menu.close()  # superseded before it was ever shown
+        self.next_menu = menu
+
+    def switch_menu(self) -> None:
+        if self.next_menu is None:
+            return
         self.current_menu.close()
-        self.current_menu = menu
+        self.current_menu, self.next_menu = self.next_menu, None
 
     def create_main_menu(self) -> MainMenu:
         return MainMenu(
@@ -90,7 +99,7 @@ class Game:
         return True
 
     def handle_game_started(self, event: Event) -> bool:
-        if not isinstance(self.current_menu, WaitingMenu):
+        if self.next_menu is not None or not isinstance(self.current_menu, WaitingMenu):
             return False  # keep pending until the waiting menu is active
 
         network = self.current_menu.transfer_network()
@@ -107,7 +116,7 @@ class Game:
         return True
 
     def handle_game_ended(self, event: Event) -> bool:
-        if not isinstance(self.current_menu, GameMenu):
+        if self.next_menu is not None or not isinstance(self.current_menu, GameMenu):
             return False
 
         network = self.current_menu.transfer_network()
