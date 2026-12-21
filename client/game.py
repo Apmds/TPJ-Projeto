@@ -1,3 +1,4 @@
+from client.config import WINDOW_SIZE
 from client.menus.main_menu import MainMenu
 from client.menus.game_menu import GameMenu
 from client.menus.waiting_menu import WaitingMenu
@@ -11,7 +12,7 @@ from client.renderer.renderer import Renderer
 class Game:
     def __init__(self):
         self.renderer = Renderer.get_instance()
-        self.renderer.init_display((1280, 720))
+        self.renderer.init_display(WINDOW_SIZE)
         self.running = False
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.QUIT, self.handle_quit)

@@ -1,12 +1,10 @@
 import logging
 
+from common.config import PREGAME_SECONDS, ROUND_SECONDS
 from common.util.fsm import State, Transition
 from common.net.messages import GamePhase, MessageType, PlayerRole, RegisterResponseCode
 from common.game.prop_types import PROP_TYPES, PropTypeId
 from common.net.protocol import Connection, Protocol
-
-PREGAME_SECONDS = 10
-ROUND_SECONDS = 20
 
 # Server states:
 # Waiting room(lets players enter) -(all ready)->

@@ -77,7 +77,7 @@ class GameWorld:
         self.bullets: dict[int, Bullet] = {}
         # Our own shots not seen in a world state yet, by shot number.
         self.predicted_bullets: dict[int, Bullet] = {}
-        self.prop_manager = PropManager(interaction_range=70)
+        self.prop_manager = PropManager()
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot)

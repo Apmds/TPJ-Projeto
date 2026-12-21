@@ -5,15 +5,21 @@ from collections import deque
 from pathlib import Path
 from typing import NamedTuple
 
+from common.config import (
+    BASE_SPEED,
+    BULLET_DAMAGE,
+    MISS_PENALTY,
+    MUZZLE_DISTANCE,
+)
 from common.net.protocol import Connection, Protocol
 from common.game.bullet_data import BulletData
 from common.net.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage, GamePhase
-from common.game.movement import BASE_SPEED, apply_player_drive
+from common.game.movement import apply_player_drive
 from common.physics.body import RigidBody
 from common.physics.collider import Layer
 from common.physics.entities import make_bullet_body, make_player_body, make_prop_body, set_player_morph
 from common.physics.map_colliders import build_map_colliders
-from common.physics.materials import MUZZLE_DISTANCE, PLAYER_RADIUS
+from common.physics.materials import PLAYER_RADIUS
 from common.physics.world import PhysicsServer, PhysicsWorld
 from common.game.player_data import PlayerData
 from common.game.prop_data import PropData
@@ -27,8 +33,6 @@ MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units
 PLACE_TRIES = 200     # attempts to find a free spot for each prop
 SPAWN_TRIES = 100     # attempts to find a free spot for each player
-BULLET_DAMAGE = 1     # hp a bullet takes from the player it hits
-MISS_PENALTY = 1      # hp the shooter loses when their bullet hits a wall or a prop
 TIMER_SEND_INTERVAL = 1.0   # seconds between timer messages to the clients
 # Inputs a client can have waiting. Clients send one per frame and the server uses
 # one per tick, so the queue stays short; past this the oldest are skipped, so a

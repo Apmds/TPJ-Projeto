@@ -6,12 +6,14 @@ from client.menus.waiting_menu import WaitingMenu
 from client.renderer.renderer import Font
 from client.ui.button import Button
 from client.ui.text_box import TextBox
+from common.config import DEFAULT_HOST as DEFAULT_SERVER_HOST
+from common.config import DEFAULT_PORT as DEFAULT_SERVER_PORT
 from common.util.vector import Vec2
 
 
 class ServerMenu(Menu):
-    DEFAULT_HOST = "127.0.0.1"
-    DEFAULT_PORT = 50007
+    DEFAULT_HOST = DEFAULT_SERVER_HOST
+    DEFAULT_PORT = DEFAULT_SERVER_PORT
 
     def __init__(
         self,
@@ -42,7 +44,7 @@ class ServerMenu(Menu):
         self.ip_box = TextBox(
             Vec2((display_width - text_box_width) / 2, 220),
             Vec2(text_box_width, 40),
-            placeholder="Server IP (default: 127.0.0.1)",
+            placeholder=f"Server IP (default: {self.DEFAULT_HOST})",
             max_length=15,
         )
 

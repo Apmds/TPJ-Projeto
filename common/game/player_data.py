@@ -1,9 +1,9 @@
 from common.net.messages import PlayerRole
-from common.game.movement import BASE_SPEED
+from common.config import BASE_SPEED, MAX_HP as DEFAULT_MAX_HP
 from common.game.prop_types import PropTypeId
 
 class PlayerData:
-    MAX_HP = 3
+    MAX_HP = DEFAULT_MAX_HP
 
     def __init__(
         self,
@@ -15,7 +15,7 @@ class PlayerData:
         speed=BASE_SPEED,
         move_x=0,
         move_y=0,
-        hp=MAX_HP,
+        hp=DEFAULT_MAX_HP,
         aim_angle=0.0,
         role=PlayerRole.HIDER,
     ):

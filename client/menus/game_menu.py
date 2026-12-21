@@ -51,9 +51,11 @@ class GameMenu(Menu):
         ]
 
     def draw(self):
-        self.renderer.draw_text(self.title_font, "This is the game", (1280/2, 720/2), (255, 0, 0), ui=True)
+        center_x = self.renderer.display.width / 2
+        center_y = self.renderer.display.height / 2
+        self.renderer.draw_text(self.title_font, "This is the game", (center_x, center_y), (255, 0, 0), ui=True)
 
-        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (1280/2 - 50, 100), (255, 255, 255), ui=True)
+        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (center_x - 50, 100), (255, 255, 255), ui=True)
 
         self.world.draw(self.player_name.decode("utf-8"))
 

@@ -6,7 +6,7 @@ from client.core.event_manager import Event, EventManager, EventType
 from client.renderer.renderer import Renderer
 from client.renderer.constants import Surface
 from client.core.resource_loader import ImageResource, ResourceLoader
-from common.physics.materials import MUZZLE_DISTANCE
+from common.config import MUZZLE_DISTANCE
 from common.util.rect import Rect
 from common.util.vector import Vec2
 from client.world.player.player import Player

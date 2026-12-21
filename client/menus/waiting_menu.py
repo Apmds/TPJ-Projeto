@@ -1,5 +1,6 @@
 from collections.abc import Callable
 
+from common.config import DEFAULT_HOST, DEFAULT_PORT
 from common.net.messages import MessageType, PlayerRole
 from client.core.event_manager import Event, EventManager, EventType
 from client.menus.menu import Menu
@@ -15,8 +16,8 @@ class WaitingMenu(Menu):
         player_name="Player",
         network=None,
         winning_role=None,
-        host="127.0.0.1",
-        port=50007,
+        host: str = DEFAULT_HOST,
+        port: int = DEFAULT_PORT,
         *,
         change_menu: Callable[[Menu], None],
         show_main_menu: Callable[[], None],

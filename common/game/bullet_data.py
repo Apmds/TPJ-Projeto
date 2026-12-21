@@ -1,4 +1,4 @@
-from common.physics.materials import BULLET_LIFETIME
+from common.config import BULLET_LIFETIME
 
 
 class BulletData:

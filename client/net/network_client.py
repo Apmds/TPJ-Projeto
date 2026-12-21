@@ -4,6 +4,7 @@ import time
 from collections import deque
 from typing import NamedTuple
 
+from common.config import DEFAULT_HOST, DEFAULT_PORT
 from common.net.protocol import Connection, Protocol
 from common.net.messages import Message, MessageType, RegisterResponseCode
 from client.core.event_manager import Event, EventManager, EventType
@@ -23,7 +24,12 @@ class PendingInput(NamedTuple):
 
 
 class NetworkClient:
-    def __init__(self, player_name: bytes, host="127.0.0.1", port=50007):
+    def __init__(
+        self,
+        player_name: bytes,
+        host: str = DEFAULT_HOST,
+        port: int = DEFAULT_PORT,
+    ):
         self.player_name = player_name[:16]
         self.heartbeat_interval = 2.0
         self.heartbeat_timeout = 5.0

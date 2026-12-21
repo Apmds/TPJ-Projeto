@@ -1,10 +1,11 @@
 from client.world.props.prop import Prop
+from common.config import INTERACTION_RANGE
 from common.game.prop_data import PropData
 from common.util.vector import Vec2
 
 
 class PropManager:
-    def __init__(self, interaction_range=70):
+    def __init__(self, interaction_range: float = INTERACTION_RANGE):
         self.interaction_range = interaction_range
         self.props: list[Prop] = []
 

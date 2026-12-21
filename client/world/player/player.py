@@ -5,7 +5,7 @@ from client.animation.animation_player import AnimationPlayer
 from client.core.event_manager import Event, EventManager, EventType
 from client.world.props.prop import make_prop_animation_player
 from common.util.fsm import FSM, State, Transition
-from common.game.movement import ACCELERATION, BASE_SPEED, MAX_SPEED
+from common.config import ACCELERATION, BASE_SPEED, MAX_SPEED
 from common.physics.body import RigidBody
 from common.physics.entities import set_player_morph
 from common.net.messages import PlayerRole
