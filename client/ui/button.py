@@ -110,7 +110,7 @@ class Button:
         self.hover_state = HoverState()
         self.held_down_state = HeldDownState()
 
-        states = [self.normal_state, self.hover_state, self.held_down_state, State("End")]
+        states = [self.normal_state, self.hover_state, self.held_down_state]
         transitions = {
             "mouse_enter": Transition(self.normal_state, self.hover_state),
             "mouse_down_enter": Transition(self.normal_state, self.held_down_state),

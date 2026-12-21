@@ -92,8 +92,10 @@ class Player:
             {
                 "run": Transition(self.idle_state, self.running_state),
                 "stop": Transition(self.running_state, self.idle_state),
-                "die_idle": Transition(self.idle_state, self.dead_state),
-                "die_running": Transition(self.running_state, self.dead_state),
+                "die": Transition(
+                    (self.idle_state, self.running_state),
+                    self.dead_state,
+                ),
             },
         )
 
@@ -108,7 +110,7 @@ class Player:
     def kill(self) -> None:
         if self.is_dead:
             return
-        self.fsm.update(f"die_{self.fsm.current.name}", self)
+        self.fsm.update("die", self)
         EventManager.get_instance().post(Event(EventType.PLAYER_DIED, {"name": self.name}))
 
     @property
