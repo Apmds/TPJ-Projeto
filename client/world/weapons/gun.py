@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import math
 
-from client.event_manager import Event, EventManager, EventType
+from client.core.event_manager import Event, EventManager, EventType
 from client.renderer.renderer import Renderer
 from client.renderer.constants import Surface
-from client.resource_loader import ImageResource, ResourceLoader
+from client.core.resource_loader import ImageResource, ResourceLoader
 from common.physics.materials import MUZZLE_DISTANCE
-from common.rect import Rect
-from common.vector import Vec2
-from client.player.player import Player
+from common.util.rect import Rect
+from common.util.vector import Vec2
+from client.world.player.player import Player
 
 GUN_IMAGE = "player/gun.png"
 ORBIT_RADIUS = 9  # distance from the player's center to the gun's center

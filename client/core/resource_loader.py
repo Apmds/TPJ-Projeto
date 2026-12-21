@@ -8,7 +8,7 @@ from client.renderer.backend import LoadError, load_font, load_image, new_surfac
 from client.renderer.constants import RawFont, Surface
 
 # Every resource path is relative to this folder, e.g. "player/gun.png".
-ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 PLACEHOLDER_COLOR = (255, 0, 255)  # magenta, so a missing image stands out
 PLACEHOLDER_SIZE = 16

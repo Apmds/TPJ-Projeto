@@ -4,12 +4,12 @@ from dataclasses import dataclass, field
 from typing import ClassVar
 
 from client.input.input_handler import InputHandler
-from client.event_manager import Event, EventManager, EventMouse, EventType
+from client.core.event_manager import Event, EventManager, EventMouse, EventType
 from client.renderer.nine_patch import NinePatch
 from client.renderer.constants import Color
 from client.renderer.renderer import Font, Renderer
-from common.fsm import FSM, State, Transition
-from common.vector import Vec2
+from common.util.fsm import FSM, State, Transition
+from common.util.vector import Vec2
 
 DEFAULT_BUTTON_IMAGE = "buttons/button.png"
 DEFAULT_BUTTON_MARGINS = (12, 12, 12, 15)

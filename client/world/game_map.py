@@ -1,7 +1,7 @@
 from client.renderer.renderer import Renderer
 from client.renderer.constants import Surface
-from client.resource_loader import ImageResource, ResourceLoader
-from common.map_data import TILE
+from client.core.resource_loader import ImageResource, ResourceLoader
+from common.map.map_data import TILE
 
 TILESET = "tileset/tileset.png"
 SHEET_TILE = 16     # pixels per tile in the tileset image (drawn at 2x)

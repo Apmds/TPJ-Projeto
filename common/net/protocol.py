@@ -2,7 +2,7 @@ import logging
 from socket import SOCK_STREAM, socket
 from struct import Struct, error as StructError
 
-from common.messages import (
+from common.net.messages import (
     ARRAY_LENGTH_STRUCT,
     BULLET_STATE_STRUCT,
     CLIENT_MESSAGE_TYPES,

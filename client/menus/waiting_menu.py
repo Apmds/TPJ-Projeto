@@ -1,8 +1,8 @@
-from common.messages import MessageType, PlayerRole
-from client.event_manager import Event, EventManager, EventType
-from client.network_client import NetworkClient
+from common.net.messages import MessageType, PlayerRole
+from client.core.event_manager import Event, EventManager, EventType
+from client.net.network_client import NetworkClient
 from client.renderer.renderer import Font
-from common.vector import Vec2
+from common.util.vector import Vec2
 from .menu import Menu
 from client.ui.button import Button
 

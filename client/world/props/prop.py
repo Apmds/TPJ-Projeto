@@ -1,8 +1,8 @@
 from client.animation.animation_player import AnimationPlayer
 from client.animation.animation import Animation
-from common.prop_data import PropData
-from common.prop_types import PropType, PropTypeId
-from common.vector import Vec2
+from common.game.prop_data import PropData
+from common.game.prop_types import PropType, PropTypeId
+from common.util.vector import Vec2
 
 PROPS_DIR = "props"
 

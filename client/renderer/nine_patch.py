@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from common.rect import Rect, RectLike
+from common.util.rect import Rect, RectLike
 from pygame.typing import Point
 
 from client.renderer.constants import BLEND_RGB_MULT, SRCALPHA, Color, Surface
 from client.renderer.renderer import Renderer
-from client.resource_loader import ImageResource, ResourceLoader
+from client.core.resource_loader import ImageResource, ResourceLoader
 
 # (left, top, right, bottom), in pixels of the source image
 Margins = tuple[int, int, int, int]

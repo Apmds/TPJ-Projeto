@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from common.prop_types import PropTypeId
+from common.game.prop_types import PropTypeId
 
 
 @dataclass(frozen=True)

@@ -4,9 +4,9 @@ import time
 from collections import deque
 from typing import NamedTuple
 
-from common.protocol import Connection, Protocol
-from common.messages import Message, MessageType, RegisterResponseCode
-from client.event_manager import Event, EventManager, EventType
+from common.net.protocol import Connection, Protocol
+from common.net.messages import Message, MessageType, RegisterResponseCode
+from client.core.event_manager import Event, EventManager, EventType
 
 # Inputs kept for replay: 1 s at one input per frame. If the server falls further
 # behind, the oldest are dropped and can't be replayed (see acknowledge_inputs).

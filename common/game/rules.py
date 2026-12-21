@@ -1,6 +1,6 @@
 """Game rules shared by the server and the clients."""
-from common.messages import GamePhase, PlayerRole
-from common.player_data import PlayerData
+from common.net.messages import GamePhase, PlayerRole
+from common.game.player_data import PlayerData
 
 
 def is_frozen(phase: GamePhase, player: PlayerData) -> bool:

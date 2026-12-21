@@ -12,8 +12,8 @@ import sys
 
 from PIL import Image
 
-from common.map_data import parse_zones
-from common.map_metadata import MetadataError, attach, split
+from common.map.map_data import parse_zones
+from common.map.map_metadata import MetadataError, attach, split
 
 
 def load_image(path: str) -> Image.Image:

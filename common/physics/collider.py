@@ -1,7 +1,7 @@
 from enum import IntFlag
 
 from common.physics.shapes import Bounds, Shape
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 
 class Layer(IntFlag):

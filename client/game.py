@@ -3,8 +3,8 @@ from client.menus.game_menu import GameMenu
 from client.menus.server_menu import ServerMenu
 from client.menus.waiting_menu import WaitingMenu
 from client.menus.key_remap_menu import KeyRemapMenu
-from client.debug_overlay import DebugOverlay
-from client.event_manager import Event, EventManager, EventType
+from client.ui.debug_overlay import DebugOverlay
+from client.core.event_manager import Event, EventManager, EventType
 from client.input.input_handler import InputHandler
 from client.input.input_settings import load_input_map
 from client.renderer.renderer import Renderer

@@ -1,16 +1,16 @@
 import math
 
-from client.event_manager import Event, EventManager, EventType
-from client.game_world import GameWorld
-from client.network_client import NetworkClient
-from client.player.controller import PlayerController
+from client.core.event_manager import Event, EventManager, EventType
+from client.world.game_world import GameWorld
+from client.net.network_client import NetworkClient
+from client.world.player.controller import PlayerController
 from client.renderer.renderer import Font, Renderer
 from client.renderer.nine_patch import NinePatch
 from .menu import Menu
 from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
 
-from common.messages import GamePhase
-from common.vector import Vec2
+from common.net.messages import GamePhase
+from common.util.vector import Vec2
 
 class GameMenu(Menu):
     def __init__(self, player_name="Player", network=None, roles=None):

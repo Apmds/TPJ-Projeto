@@ -5,11 +5,11 @@ Every tile that isn't ground (walls and water) is solid. Solid tiles are merged
 into a few large rectangles: fewer bodies to test, and no "ghost collisions"
 where a body sliding along a wall catches on the edge between two tiles.
 """
-from common.map_data import TILE, MapData
+from common.map.map_data import TILE, MapData
 from common.physics.body import BodyKind, RigidBody
 from common.physics.collider import Collider, Layer
 from common.physics.shapes import Box
-from common.rect import Rect
+from common.util.rect import Rect
 
 # Extra boxes around the map, in case something gets past the edge tiles.
 BOUNDARY_THICKNESS = 4 * TILE

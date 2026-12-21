@@ -1,6 +1,6 @@
-from client.event_manager import Event, EventManager, EventType, EventKeys
+from client.core.event_manager import Event, EventManager, EventType, EventKeys
 from client.renderer.renderer import Font, Renderer
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 
 class TextBox:

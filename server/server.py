@@ -5,9 +5,9 @@ import time
 
 from server_states import SERVER_STATES, SERVER_TRANSITIONS
 from game_state import GameState
-from common.fsm import FSM
+from common.util.fsm import FSM
 from common.physics.materials import PHYSICS_RATE
-from common.protocol import Connection, Protocol
+from common.net.protocol import Connection, Protocol
 
 logging.basicConfig(
     level=logging.DEBUG,

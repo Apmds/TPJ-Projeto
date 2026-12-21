@@ -5,7 +5,7 @@ from client.input.input_settings import save_input_map
 from client.menus.menu import Menu
 from client.renderer.renderer import Font
 from client.ui.button import Button
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 
 class KeyRemapMenu(Menu):

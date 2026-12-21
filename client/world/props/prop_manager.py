@@ -1,6 +1,6 @@
-from client.props.prop import Prop
-from common.prop_data import PropData
-from common.vector import Vec2
+from client.world.props.prop import Prop
+from common.game.prop_data import PropData
+from common.util.vector import Vec2
 
 
 class PropManager:

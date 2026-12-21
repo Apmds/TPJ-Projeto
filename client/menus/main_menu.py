@@ -2,7 +2,7 @@ from .menu import Menu
 from client.ui.button import Button
 
 from client.renderer.renderer import Font
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 class MainMenu(Menu):
     def __init__(self):

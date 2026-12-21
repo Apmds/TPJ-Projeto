@@ -2,16 +2,16 @@ import math
 
 from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
-from client.event_manager import Event, EventManager, EventType
-from client.props.prop import make_prop_animation_player
-from common.fsm import FSM, State, Transition
-from common.movement import ACCELERATION, BASE_SPEED, MAX_SPEED
+from client.core.event_manager import Event, EventManager, EventType
+from client.world.props.prop import make_prop_animation_player
+from common.util.fsm import FSM, State, Transition
+from common.game.movement import ACCELERATION, BASE_SPEED, MAX_SPEED
 from common.physics.body import RigidBody
 from common.physics.entities import set_player_morph
-from common.messages import PlayerRole
-from common.player_data import PlayerData
-from common.prop_types import PropTypeId, get_prop_type
-from common.vector import Vec2
+from common.net.messages import PlayerRole
+from common.game.player_data import PlayerData
+from common.game.prop_types import PropTypeId, get_prop_type
+from common.util.vector import Vec2
 
 SPRITESHEET = "player/player_spritesheet.png"
 SHEET_ROWS = 4  # rows: down, up, left, right

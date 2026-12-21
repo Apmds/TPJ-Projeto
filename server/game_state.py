@@ -5,23 +5,23 @@ from collections import deque
 from pathlib import Path
 from typing import NamedTuple
 
-from common.protocol import Connection, Protocol
-from common.bullet_data import BulletData
-from common.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage, GamePhase
-from common.movement import BASE_SPEED, apply_player_drive
+from common.net.protocol import Connection, Protocol
+from common.game.bullet_data import BulletData
+from common.net.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage, GamePhase
+from common.game.movement import BASE_SPEED, apply_player_drive
 from common.physics.body import RigidBody
 from common.physics.collider import Layer
 from common.physics.entities import make_bullet_body, make_player_body, make_prop_body, set_player_morph
 from common.physics.map_colliders import build_map_colliders
 from common.physics.materials import MUZZLE_DISTANCE, PLAYER_RADIUS
 from common.physics.world import PhysicsServer, PhysicsWorld
-from common.player_data import PlayerData
-from common.prop_data import PropData
-from common.prop_types import PROP_TYPES
-from common.rules import can_shoot, is_frozen
-from common.vector import Vec2
-from common.map_data import MapData
-from common.timer import Timer
+from common.game.player_data import PlayerData
+from common.game.prop_data import PropData
+from common.game.prop_types import PROP_TYPES
+from common.game.rules import can_shoot, is_frozen
+from common.util.vector import Vec2
+from common.map.map_data import MapData
+from common.util.timer import Timer
 
 MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units

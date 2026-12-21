@@ -1,9 +1,9 @@
 import logging
 
-from common.fsm import State, Transition
-from common.messages import GamePhase, MessageType, PlayerRole, RegisterResponseCode
-from common.prop_types import PROP_TYPES, PropTypeId
-from common.protocol import Connection, Protocol
+from common.util.fsm import State, Transition
+from common.net.messages import GamePhase, MessageType, PlayerRole, RegisterResponseCode
+from common.game.prop_types import PROP_TYPES, PropTypeId
+from common.net.protocol import Connection, Protocol
 
 PREGAME_SECONDS = 10
 ROUND_SECONDS = 20
@@ -45,7 +45,7 @@ class ServerState(State):
                 return None
             game.queue_player_input(conn, message)
         elif message.message_type is MessageType.SPAWN_BULLET:
-            game.spawn_bullet(conn, message)  # only works during gameplay, see common.rules
+            game.spawn_bullet(conn, message)  # only works during gameplay, see common.game.rules
         else:
             logging.debug(f"Unhandled message type {message.message_type.name} in {self.name} state")
         return None

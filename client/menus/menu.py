@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 
 from client.renderer.renderer import Renderer
-from client.resource_loader import ImageResource, ResourceLoader
+from client.core.resource_loader import ImageResource, ResourceLoader
 
 
 class Menu(ABC):

@@ -1,6 +1,6 @@
-from common.messages import PlayerRole
-from common.movement import BASE_SPEED
-from common.prop_types import PropTypeId
+from common.net.messages import PlayerRole
+from common.game.movement import BASE_SPEED
+from common.game.prop_types import PropTypeId
 
 class PlayerData:
     MAX_HP = 3

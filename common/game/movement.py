@@ -5,7 +5,7 @@ so collisions can stop or push it. Both sides run it with the same inputs so
 the client's prediction matches the server's authoritative result.
 """
 from common.physics.materials import DRIVE_GAIN
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 BASE_SPEED = 250.0
 MAX_SPEED = 500.0

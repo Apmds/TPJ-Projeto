@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 Point = Iterable[float]
 
