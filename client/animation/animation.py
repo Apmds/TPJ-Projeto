@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from common.rect import Rect
+from common.util.rect import Rect
 
 from client.renderer.constants import Surface
-from client.resource_loader import ImageResource, ResourceLoader
+from client.core.resource_loader import ImageResource, ResourceLoader
 
 
 class Animation:

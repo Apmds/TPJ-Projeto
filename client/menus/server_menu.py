@@ -1,21 +1,31 @@
 import ipaddress
 import time
+from collections.abc import Callable
 
-from client.event_manager import Event, EventManager, EventType
-from client.network_client import NetworkClient
+from client.core.event_manager import Event, EventManager, EventType
+from client.menus.menu import Menu
+from client.menus.waiting_menu import WaitingMenu
+from client.net.network_client import NetworkClient
 from client.renderer.renderer import Font
 from client.ui.button import Button
 from client.ui.text_box import TextBox
-from common.vector import Vec2
-from .menu import Menu
+from common.config import DEFAULT_HOST as DEFAULT_SERVER_HOST
+from common.config import DEFAULT_PORT as DEFAULT_SERVER_PORT
+from common.util.vector import Vec2
 
 
 class ServerMenu(Menu):
-    DEFAULT_HOST = "127.0.0.1"
-    DEFAULT_PORT = 50007
+    DEFAULT_HOST = DEFAULT_SERVER_HOST
+    DEFAULT_PORT = DEFAULT_SERVER_PORT
 
-    def __init__(self):
-        super().__init__()
+    def __init__(
+        self,
+        change_menu: Callable[[Menu], None],
+        show_main_menu: Callable[[], None],
+        host_game: Callable[["ServerMenu", str], None],
+    ):
+        super().__init__(change_menu, show_main_menu)
+        self.host_game = host_game
         self.title_font = Font(size=45)
         self.error_font = Font(size=30)
         self.error_message = ""
@@ -46,37 +56,37 @@ class ServerMenu(Menu):
         self.ip_box = TextBox(
             Vec2((display_width - text_box_width) / 2, 220),
             Vec2(text_box_width, 40),
-            placeholder="Server IP (default: 127.0.0.1)",
+            placeholder=f"Server IP (default: {self.DEFAULT_HOST})",
             max_length=15,
         )
 
         self.buttons = [
             Button(
-                (0, 255, 0),
                 "Join",
                 Vec2(
                     (display_width - join_button_width) / 2,
                     320,
                 ),
                 Vec2(join_button_width, join_button_height),
+                on_click=lambda _: self.join_server(),
             ),
             Button(
-                (0, 255, 0),
                 "Host",
                 Vec2(
                     (display_width - join_button_width) / 2,
                     390,
                 ),
                 Vec2(join_button_width, join_button_height),
+                on_click=lambda _: self.request_host(),
             ),
             Button(
-                (0, 255, 0),
                 "Back",
                 Vec2(
                     (display_width - back_button_width) / 2,
                     display_height - back_button_height - 40,
                 ),
                 Vec2(back_button_width, back_button_height),
+                on_click=lambda _: self.show_main_menu(),
             ),
         ]
 
@@ -84,10 +94,7 @@ class ServerMenu(Menu):
     def connecting(self) -> bool:
         return self.network is not None
 
-    def get_connection(self, button):
-        if button.text != "Join" or self.connecting:
-            return None
-
+    def get_connection(self) -> tuple[str, int, str] | None:
         player_name = self.validated_name()
         if player_name is None:
             return None
@@ -102,15 +109,6 @@ class ServerMenu(Menu):
         self.error_message = ""
         return host, self.DEFAULT_PORT, player_name
 
-    def get_host_request(self, button) -> str | None:
-        """The player name to host with if `button` is Host and the name is valid."""
-        if button.text != "Host" or self.connecting:
-            return None
-        player_name = self.validated_name()
-        if player_name is not None:
-            self.error_message = ""
-        return player_name
-
     def validated_name(self) -> str | None:
         player_name = self.name_box.text.strip()
         if not player_name:
@@ -120,6 +118,34 @@ class ServerMenu(Menu):
             self.error_message = "Player name must be 16 bytes or less"
             return None
         return player_name
+
+    def join_server(self) -> None:
+        if self.connecting:
+            return  # a Host attempt is in progress
+        connection = self.get_connection()
+        if connection is None:
+            return
+
+        host, port, player_name = connection
+        self.change_menu(
+            WaitingMenu(
+                player_name,
+                host=host,
+                port=port,
+                change_menu=self.change_menu,
+                show_main_menu=self.show_main_menu,
+            )
+        )
+
+    def request_host(self) -> None:
+        """Ask the game to spawn a local server and join it with the typed name."""
+        if self.connecting:
+            return
+        player_name = self.validated_name()
+        if player_name is None:
+            return
+        self.error_message = ""
+        self.host_game(self, player_name)
 
     def connect(self, player_name: str, host: str, port: int, timeout: float) -> None:
         """Start registering with a server; SERVER_JOINED is posted on success,
@@ -172,12 +198,10 @@ class ServerMenu(Menu):
                 ui=True,
             )
 
-        for button in self.buttons:
-            button.draw()
+        self.draw_buttons()
 
     def update(self):
-        for button in self.buttons:
-            button.update()
+        self.update_buttons()
         self.update_connection()
 
     def update_connection(self) -> None:

@@ -2,7 +2,7 @@ from enum import Enum, auto
 
 from common.physics.collider import Collider
 from common.physics.shapes import Bounds
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 
 class BodyKind(Enum):

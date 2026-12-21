@@ -2,22 +2,17 @@ import math
 
 from client.animation.animation import Animation
 from client.animation.animation_player import AnimationPlayer
-from client.event_manager import Event, EventManager, EventType
-from client.props.prop import make_prop_animation_player
-from common.fsm import FSM, State, Transition
-from common.movement import ACCELERATION, BASE_SPEED, MAX_SPEED
+from client.core.event_manager import Event, EventManager, EventType
+from client.world.props.prop import make_prop_animation_player
+from client.config import PLAYER_SPRITESHEET as SPRITESHEET, PLAYER_SHEET_ROWS as SHEET_ROWS, PLAYER_SHEET_COLS as SHEET_COLS, PLAYER_DIRECTIONS as DIRECTIONS, PLAYER_ANIM_FPS as ANIM_FPS
+from common.util.fsm import FSM, State, Transition
+from common.config import ACCELERATION, BASE_SPEED, MAX_SPEED
 from common.physics.body import RigidBody
 from common.physics.entities import set_player_morph
-from common.messages import PlayerRole
-from common.player_data import PlayerData
-from common.prop_types import PropTypeId, get_prop_type
-from common.vector import Vec2
-
-SPRITESHEET = "player/player_spritesheet.png"
-SHEET_ROWS = 4  # rows: down, up, left, right
-SHEET_COLS = 4  # cols: idle1, idle2, running1, running2
-DIRECTIONS = ("down", "up", "left", "right")
-ANIM_FPS = 4
+from common.game.enums import PlayerRole
+from common.game.player_data import PlayerData
+from common.game.prop_types import PropTypeId, get_prop_type
+from common.util.vector import Vec2
 
 # A server correction (see GameWorld.apply_world_state) isn't drawn as a jump:
 # the jump becomes a drawing offset that fades out, mostly gone after
@@ -92,8 +87,10 @@ class Player:
             {
                 "run": Transition(self.idle_state, self.running_state),
                 "stop": Transition(self.running_state, self.idle_state),
-                "die_idle": Transition(self.idle_state, self.dead_state),
-                "die_running": Transition(self.running_state, self.dead_state),
+                "die": Transition(
+                    (self.idle_state, self.running_state),
+                    self.dead_state,
+                ),
             },
         )
 
@@ -108,7 +105,7 @@ class Player:
     def kill(self) -> None:
         if self.is_dead:
             return
-        self.fsm.update(f"die_{self.fsm.current.name}", self)
+        self.fsm.update("die", self)
         EventManager.get_instance().post(Event(EventType.PLAYER_DIED, {"name": self.name}))
 
     @property

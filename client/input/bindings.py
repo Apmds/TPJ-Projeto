@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 import pygame
 
-from client.event_manager import EventMods, EventMouse
+from client.core.event_manager import EventMods, EventMouse
 from client.input.pad_layouts import TRIGGERS, PadAxis, PadButton
 
 _MOUSE_NAMES = {EventMouse.LEFT: "Left mouse", EventMouse.MIDDLE: "Middle mouse", EventMouse.RIGHT: "Right mouse"}

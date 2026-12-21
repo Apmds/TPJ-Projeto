@@ -1,6 +1,6 @@
 from typing import Any
 
-from client.event_manager import EventKeys, EventMods, EventMouse
+from client.core.event_manager import EventKeys, EventMods, EventMouse
 from client.input.actions import InputAction
 from client.input.bindings import (
     InputBinding,

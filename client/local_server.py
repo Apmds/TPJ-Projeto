@@ -3,8 +3,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from client.config import LOCAL_SERVER_STOP_TIMEOUT
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-STOP_TIMEOUT = 1.0  # seconds to wait for a clean exit before killing
 
 
 class LocalServer:
@@ -52,7 +53,7 @@ class LocalServer:
         if self.process.poll() is None:
             self.process.terminate()
             try:
-                self.process.wait(STOP_TIMEOUT)
+                self.process.wait(LOCAL_SERVER_STOP_TIMEOUT)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()

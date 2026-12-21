@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-from common.rect import Rect, RectLike
+from common.util.rect import Rect, RectLike
 from pygame.typing import Point
 
 from client.renderer.constants import BLEND_RGB_MULT, SRCALPHA, Color, Surface
 from client.renderer.renderer import Renderer
-from client.resource_loader import ImageResource, ResourceLoader
+from client.core.resource_loader import ImageResource, ResourceLoader
+from client.config import NINE_PATCH_CACHE_LIMIT as CACHE_LIMIT
 
 # (left, top, right, bottom), in pixels of the source image
 Margins = tuple[int, int, int, int]
-
-# Rendered sizes kept per patch. Widgets rarely change size, so this stays small.
-CACHE_LIMIT = 32
 
 class NinePatch:
     """An image cut into 9 pieces by its margins, so it can be drawn at any size.

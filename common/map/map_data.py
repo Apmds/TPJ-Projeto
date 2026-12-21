@@ -3,9 +3,9 @@ import random
 
 from PIL import Image
 
-from common.map_metadata import MetadataError, split
-from common.prop_types import PropTypeId
-from common.zones import ZoneType
+from common.map.map_metadata import MetadataError, split
+from common.game.prop_types import PropTypeId
+from common.map.zones import ZoneType
 
 TILE = 32           # game units per tile
 

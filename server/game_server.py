@@ -3,17 +3,16 @@ import selectors
 import logging
 import time
 
+from common.config import DEFAULT_PORT, SERVER_BIND_HOST
 from server.server_states import SERVER_STATES, SERVER_TRANSITIONS
 from server.game_state import GameState
-from common.fsm import FSM
+from common.util.fsm import FSM
 from common.physics.materials import PHYSICS_RATE
-from common.protocol import Connection, Protocol
-
-DEFAULT_PORT = 50007
+from common.net.protocol import Connection, Protocol
 
 class Server:
     def __init__(self, port: int = DEFAULT_PORT):
-        self.host = ''
+        self.host = SERVER_BIND_HOST
         self.port = port
 
         self.selector = selectors.DefaultSelector()

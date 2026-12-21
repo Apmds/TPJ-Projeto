@@ -4,15 +4,22 @@ import time
 from collections import deque
 from typing import NamedTuple
 
-from common.protocol import Connection, Protocol
-from common.messages import Message, MessageType, RegisterResponseCode
-from client.event_manager import Event, EventManager, EventType
-
-# Inputs kept for replay: 1 s at one input per frame. If the server falls further
-# behind, the oldest are dropped and can't be replayed (see acknowledge_inputs).
-MAX_PENDING_INPUTS = 60
-# REGISTER is resent at this rate until answered: the server may not be up yet or the datagram lost
-REGISTER_RETRY_INTERVAL = 0.1
+from common.config import DEFAULT_HOST, DEFAULT_PORT
+from common.net.protocol import Connection, Protocol
+from common.net.messages import (
+    HeartbeatMessage,
+    LeaveGameMessage,
+    MapLoadResponse,
+    MessageType,
+    PlayerInputMessage,
+    ReadyStateMessage,
+    RegisterMessage,
+    RegisterResponse,
+    RegisterResponseCode,
+    SpawnBulletMessage,
+)
+from client.core.event_manager import Event, EventManager, EventType
+from client.config import MAX_PENDING_INPUTS, REGISTER_RETRY_INTERVAL
 
 
 class PendingInput(NamedTuple):
@@ -25,7 +32,12 @@ class PendingInput(NamedTuple):
 
 
 class NetworkClient:
-    def __init__(self, player_name: bytes, host="127.0.0.1", port=50007):
+    def __init__(
+        self,
+        player_name: bytes,
+        host: str = DEFAULT_HOST,
+        port: int = DEFAULT_PORT,
+    ):
         self.player_name = player_name[:16]
         self.heartbeat_interval = 2.0
         self.heartbeat_timeout = 5.0
@@ -45,7 +57,7 @@ class NetworkClient:
         self._send_register()
 
     def _send_register(self) -> None:
-        Protocol.send_message(self.connection, Protocol.register(self.player_name))
+        Protocol.send_message(self.connection, RegisterMessage(self.player_name))
         self.last_register_sent = time.monotonic()
 
     def set_ready(self, ready: bool = True) -> None:
@@ -53,14 +65,14 @@ class NetworkClient:
             return
         if not isinstance(ready, bool):
             raise TypeError("ready must be bool")
-        Protocol.send_message(self.connection, Protocol.ready_state(ready, self.player_name))
+        Protocol.send_message(self.connection, ReadyStateMessage(ready, self.player_name))
         self.ready = ready
 
     def send_shot(self, shot_seq: int, aim_angle: float) -> None:
         """Ask the server to spawn a bullet for shot number `shot_seq`."""
         if self.connection is None:
             return
-        Protocol.send_message(self.connection, Protocol.spawn_bullet(shot_seq, aim_angle, self.player_name))
+        Protocol.send_message(self.connection, SpawnBulletMessage(shot_seq, aim_angle, self.player_name))
 
     def update(self, player=None) -> None:
         if self.connection is None:
@@ -71,7 +83,7 @@ class NetworkClient:
             self._send_register()
 
         if now - self.last_heartbeat_sent >= self.heartbeat_interval:
-            Protocol.send_message(self.connection, Protocol.heartbeat(self.player_name))
+            Protocol.send_message(self.connection, HeartbeatMessage(self.player_name))
             self.last_heartbeat_sent = now
 
         if now - self.last_heartbeat_response >= self.heartbeat_timeout:
@@ -82,7 +94,7 @@ class NetworkClient:
             self.input_seq += 1
             Protocol.send_message(
                 self.connection,
-                Protocol.player_input(
+                PlayerInputMessage(
                     self.input_seq, data.move_x, data.move_y, data.morph_type, data.aim_angle,
                     self.player_name,
                 ),
@@ -131,7 +143,7 @@ class NetworkClient:
             elif message.message_type is MessageType.MAP_LOAD:
                 Protocol.send_message(
                     self.connection,
-                    Protocol.map_load_response(message.request_id, self.player_name),
+                    MapLoadResponse(message.request_id, self.player_name),
                 )
                 messages.append(message)
             else:
@@ -144,10 +156,10 @@ class NetworkClient:
                 Event(EventType.MESSAGE_RECEIVED, {"message": received_message})
             )
 
-    def _handle_register_response(self, message: Message) -> None:
+    def _handle_register_response(self, message: RegisterResponse) -> None:
         if self.registered:
             return  # answer to a resent REGISTER: the server reports our own name as taken
-        _, response_code = message.data
+        response_code = message.response_code
         if response_code == RegisterResponseCode.OK:
             self.registered = True
             print("Registered with the game server.")
@@ -160,8 +172,8 @@ class NetworkClient:
         if self.connection is not None:
             try:
                 if self.registered:
-                    Protocol.send_message(self.connection, Protocol.ready_state(False, self.player_name))
-                Protocol.send_message(self.connection, Protocol.leave_game(self.player_name))
+                    Protocol.send_message(self.connection, ReadyStateMessage(False, self.player_name))
+                Protocol.send_message(self.connection, LeaveGameMessage(self.player_name))
             except OSError:
                 pass
         self.disconnect()
