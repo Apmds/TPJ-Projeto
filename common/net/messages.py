@@ -41,49 +41,6 @@ BULLET_STATE_STRUCT = Struct("<HBHffff")
 SPAWN_BULLET_STRUCT = Struct("<Hf") # Shot number, aim angle (radians)
 NO_SHOOTER = 0xFF  # bullet state shooter index when the shooter left the game
 
-DATA_STRUCTS = {
-    MessageType.REGISTER: Struct("<"), # Player name travels in the client header
-    MessageType.REGISTER_RESPONSE: Struct("<HB"),
-    MessageType.PLAYER_INPUT: PLAYER_INPUT_STRUCT,
-    MessageType.SPAWN_BULLET: SPAWN_BULLET_STRUCT,
-    MessageType.HEARTBEAT: Struct("<"),
-    MessageType.LEAVE_GAME: Struct("<"),
-    MessageType.READY_STATE: Struct("<?"),
-    MessageType.MAP_LOAD_RESPONSE: Struct("<H"),
-    MessageType.TIMER_UPDATE: Struct("<Bf"), # game phase, seconds left in it
-    MessageType.ROUND_RESULT: Struct("<B"), # winning player role
-}
-
-# Messages only ever sent by clients (always carry the client header).
-CLIENT_MESSAGE_TYPES = frozenset({
-    MessageType.REGISTER,
-    MessageType.READY_STATE,
-    MessageType.LEAVE_GAME,
-    MessageType.MAP_LOAD_RESPONSE,
-    MessageType.PLAYER_INPUT,
-    MessageType.SPAWN_BULLET,
-})
-
-# Messages only ever sent by the server (always carry the plain header).
-SERVER_MESSAGE_TYPES = frozenset({
-    MessageType.REGISTER_RESPONSE,
-    MessageType.PLAYER_LIST_UPDATE,
-    MessageType.PLAYER_ROLE_ASSIGN,
-    MessageType.MAP_LOAD,
-    MessageType.WORLD_STATE,
-    MessageType.TIMER_UPDATE,
-    MessageType.ROUND_RESULT,
-})
-
-# HEARTBEAT is sent in both directions: with the client header when a client
-# sends it, with the plain header when the server answers.
-
-
-def has_named_header(message_type, from_client: bool) -> bool:
-    """Whether a message's header carries a player name: only messages from clients do."""
-    return from_client
-
-
 def encode_player_name(name) -> bytes:
     """Encode a player name into a fixed size, NUL padded byte string."""
     if isinstance(name, str):
@@ -116,61 +73,39 @@ def pack_array(element_struct: Struct, elements) -> bytes:
     )
 
 
-def array_size(element_struct: Struct, count: int) -> int:
-    """Size in bytes of the elements of an array with `count` elements (without the count)."""
-    return count * element_struct.size
-
-
-def unpack_array(element_struct: Struct, data: bytes, offset: int = 0) -> tuple[list[tuple], int]:
-    """Decode an array encoded by `pack_array` starting at `offset`.
-
-    Returns the elements and the offset right after the array, so several
-    arrays (or other fields) can be decoded one after another.
-    """
-    if len(data) < offset + ARRAY_LENGTH_STRUCT.size:
-        raise ValueError("message too short for array length")
-
-    (count,) = ARRAY_LENGTH_STRUCT.unpack_from(data, offset)
-    offset += ARRAY_LENGTH_STRUCT.size
-    end = offset + array_size(element_struct, count)
-    if len(data) < end:
-        raise ValueError(
-            f"message too short for array: expected at least {end} bytes, got {len(data)}"
-        )
-
-    elements = [
-        element_struct.unpack_from(data, offset + index * element_struct.size)
-        for index in range(count)
-    ]
-    return elements, end
-
-
 def check_protocol_version(version: int) -> None:
     """Raise if a message was encoded with another protocol version."""
     if version != PROTOCOL_VERSION:
         raise ValueError(f"unsupported protocol version: {version} (expected {PROTOCOL_VERSION})")
 
 
-def check_message_end(data: bytes, offset: int) -> None:
-    """Raise if a decoded message did not use exactly all of `data`."""
-    if len(data) != offset:
-        raise ValueError(f"invalid message size: expected {offset} bytes, got {len(data)}")
-
-
 class Message:
-    """Base class for messages."""
+    """Base class for messages.
 
-    def __init__(self, data: bytes, data_struct: Struct | None, has_sender: bool = False):
-        """`data_struct` is the fixed payload layout, or None for variable size
-        payloads (messages with arrays), which are kept as raw bytes."""
+    Each subclass sets `TYPE`, its fixed payload layout `DATA_STRUCT` (None for
+    payloads with arrays) and which side sends it, and is then registered in
+    `MESSAGE_CLASSES` so the receiver can find it by type.
+    """
+
+    TYPE: MessageType = MessageType.UNKNOWN
+    DATA_STRUCT: Struct | None = None
+    FROM_CLIENT = False  # sent by clients (header carries the player name)
+    FROM_SERVER = False  # sent by the server (plain header)
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if cls.TYPE in MESSAGE_CLASSES:
+            raise TypeError(f"two message classes for {cls.TYPE.name}")
+        MESSAGE_CLASSES[cls.TYPE] = cls
+
+    def __init__(self, data: bytes, has_sender: bool = False):
+        """`data` is the packed header and payload."""
         if not isinstance(data, bytes):
             raise TypeError("data must be bytes")
-        if data_struct is not None and not isinstance(data_struct, Struct):
-            raise TypeError("data_struct must be a Struct or None")
 
         header_struct = header_struct_for(has_sender)
-        if data_struct is not None:
-            expected_size = header_struct.size + data_struct.size
+        if self.DATA_STRUCT is not None:
+            expected_size = header_struct.size + self.DATA_STRUCT.size
             if len(data) != expected_size:
                 raise ValueError(
                     f"invalid message size: expected {expected_size} bytes, got {len(data)}"
@@ -184,9 +119,42 @@ class Message:
             self.sender = None
         check_protocol_version(version)
         self.message_type = MessageType(header)
-        self.data_struct = data_struct
         self.payload = data[header_struct.size:]
-        self.data = data_struct.unpack(self.payload) if data_struct is not None else None
+        self.data = self.DATA_STRUCT.unpack(self.payload) if self.DATA_STRUCT is not None else None
+
+    @classmethod
+    def decode(cls, connection, sender):
+        """Read the payload from `connection` and build the message.
+
+        The default reads `DATA_STRUCT` and passes its fields to the constructor
+        in order, plus `sender` for client messages. Messages with arrays override it.
+        """
+        fields = cls.unpack(connection, cls.DATA_STRUCT)
+        if sender is None:
+            return cls(*fields)
+        return cls(*fields, sender=sender)
+
+    @staticmethod
+    def read(connection, size: int) -> bytes:
+        """Read exactly `size` bytes from `connection`."""
+        data = bytearray()
+        while len(data) < size:
+            chunk = connection.receive(size - len(data))
+            if not chunk:
+                raise ConnectionError("connection closed before receiving a message")
+            data.extend(chunk)
+        return bytes(data)
+
+    @staticmethod
+    def unpack(connection, struct: Struct) -> tuple:
+        """Read and decode one fixed size struct."""
+        return struct.unpack(Message.read(connection, struct.size))
+
+    @staticmethod
+    def read_array(connection, element_struct: Struct) -> list[tuple]:
+        """Read an array encoded by `pack_array`: element count, then the elements."""
+        (count,) = Message.unpack(connection, ARRAY_LENGTH_STRUCT)
+        return list(element_struct.iter_unpack(Message.read(connection, count * element_struct.size)))
 
     def pack(self) -> bytes:
         """Encode the header and payload into bytes."""
@@ -198,6 +166,10 @@ class Message:
             f"Message(type={self.message_type.name}, sender={self.sender}, data={self.data})"
         )
 
+
+MESSAGE_CLASSES: dict[MessageType, type[Message]] = {}  # filled by Message.__init_subclass__
+
+
 class RegisterResponseCode(IntEnum):
     OK = 0
     DUPLICATE_USERNAME = 1
@@ -205,24 +177,28 @@ class RegisterResponseCode(IntEnum):
 class RegisterMessage(Message):
     """Message sent by the client to register."""
 
+    TYPE = MessageType.REGISTER
+    DATA_STRUCT = Struct("<")  # Player name travels in the client header
+    FROM_CLIENT = True
+
     def __init__(self, sender):
-        data_struct = DATA_STRUCTS[MessageType.REGISTER]
-        data = pack_header(MessageType.REGISTER, sender) + data_struct.pack()
-        super().__init__(data, data_struct, has_sender=True)
+        data = pack_header(self.TYPE, sender) + self.DATA_STRUCT.pack()
+        super().__init__(data, has_sender=True)
 
 
 class RegisterResponse(Message):
     """Answer to RegisterMessage."""
 
-    def __init__(self, request_id, response_code):
-            data_struct = DATA_STRUCTS[MessageType.REGISTER_RESPONSE]
-            data = pack_header(MessageType.REGISTER_RESPONSE) + data_struct.pack(
-                request_id, response_code
-            )
-            super().__init__(data, data_struct)
+    TYPE = MessageType.REGISTER_RESPONSE
+    DATA_STRUCT = Struct("<HB")  # request id, RegisterResponseCode
+    FROM_SERVER = True
 
-            self.request_id = request_id
-            self.response_code = response_code
+    def __init__(self, request_id, response_code):
+        data = pack_header(self.TYPE) + self.DATA_STRUCT.pack(request_id, response_code)
+        super().__init__(data)
+
+        self.request_id = request_id
+        self.response_code = response_code
 
 
 class PlayerRole(IntEnum):
@@ -237,41 +213,45 @@ class GamePhase(IntEnum):
 class PlayerRoleAssignMessage(Message):
     """Message sent by the server to assign roles to all players."""
 
+    TYPE = MessageType.PLAYER_ROLE_ASSIGN
+    FROM_SERVER = True
+
     def __init__(self, roles):
         encoded_roles = [
             (encode_player_name(name), PlayerRole(role).value) for name, role in roles
         ]
-        data = pack_header(MessageType.PLAYER_ROLE_ASSIGN) + pack_array(
-            PLAYER_ROLE_STRUCT, encoded_roles
-        )
-        super().__init__(data, None)
+        data = pack_header(self.TYPE) + pack_array(PLAYER_ROLE_STRUCT, encoded_roles)
+        super().__init__(data)
         self.roles = {
             name.rstrip(bytes(1)).decode("utf-8", errors="replace"): PlayerRole(role)
             for name, role in encoded_roles
         }
 
     @classmethod
-    def from_bytes(cls, data: bytes):
-        roles, end = unpack_array(PLAYER_ROLE_STRUCT, data, HEADER_STRUCT.size)
-        check_message_end(data, end)
-        return cls(roles)
+    def decode(cls, connection, sender):
+        return cls(cls.read_array(connection, PLAYER_ROLE_STRUCT))
 
 
 class ReadyStateMessage(Message):
     """Message sent by a client to set its ready status."""
 
+    TYPE = MessageType.READY_STATE
+    DATA_STRUCT = Struct("<?")
+    FROM_CLIENT = True
+
     def __init__(self, ready: bool, sender):
         if not isinstance(ready, bool):
             raise TypeError("ready must be bool")
 
-        data_struct = DATA_STRUCTS[MessageType.READY_STATE]
-        data = pack_header(MessageType.READY_STATE, sender) + data_struct.pack(ready)
-        super().__init__(data, data_struct, has_sender=True)
+        data = pack_header(self.TYPE, sender) + self.DATA_STRUCT.pack(ready)
+        super().__init__(data, has_sender=True)
         self.ready = ready
 
 class PlayerListUpdateMessage(Message):
     """Message sent by the server to update the list of players."""
 
+    TYPE = MessageType.PLAYER_LIST_UPDATE
+    FROM_SERVER = True
 
     def __init__(self, players):
         encoded_players = []
@@ -282,20 +262,16 @@ class PlayerListUpdateMessage(Message):
                 name, ready = player, False
             encoded_players.append((encode_player_name(name), bool(ready)))
 
-        data = pack_header(MessageType.PLAYER_LIST_UPDATE) + pack_array(
-            PLAYER_READY_STRUCT, encoded_players
-        )
-        super().__init__(data, None)
+        data = pack_header(self.TYPE) + pack_array(PLAYER_READY_STRUCT, encoded_players)
+        super().__init__(data)
         self.players = [
             (name.rstrip(bytes(1)).decode("utf-8", errors="replace"), ready)
             for name, ready in encoded_players
         ]
 
     @classmethod
-    def from_bytes(cls, data: bytes):
-        players, end = unpack_array(PLAYER_READY_STRUCT, data, HEADER_STRUCT.size)
-        check_message_end(data, end)
-        return cls(players)
+    def decode(cls, connection, sender):
+        return cls(cls.read_array(connection, PLAYER_READY_STRUCT))
 
 class PlayerInputMessage(Message):
     """Message sent by a client every frame with its input.
@@ -304,12 +280,15 @@ class PlayerInputMessage(Message):
     arrive out of order and tell the client which input it applied last.
     """
 
+    TYPE = MessageType.PLAYER_INPUT
+    DATA_STRUCT = PLAYER_INPUT_STRUCT
+    FROM_CLIENT = True
+
     def __init__(self, input_seq, move_x, move_y, morph_type, aim_angle, sender):
-        data_struct = DATA_STRUCTS[MessageType.PLAYER_INPUT]
-        data = pack_header(MessageType.PLAYER_INPUT, sender) + data_struct.pack(
+        data = pack_header(self.TYPE, sender) + self.DATA_STRUCT.pack(
             input_seq, move_x, move_y, morph_type, aim_angle
         )
-        super().__init__(data, data_struct, has_sender=True)
+        super().__init__(data, has_sender=True)
 
         self.input_seq = input_seq
         self.move_dir = (move_x, move_y)
@@ -325,10 +304,13 @@ class SpawnBulletMessage(Message):
     the bullet's world state so the client can match it with its local bullet.
     """
 
+    TYPE = MessageType.SPAWN_BULLET
+    DATA_STRUCT = SPAWN_BULLET_STRUCT
+    FROM_CLIENT = True
+
     def __init__(self, shot_seq, aim_angle, sender):
-        data_struct = DATA_STRUCTS[MessageType.SPAWN_BULLET]
-        data = pack_header(MessageType.SPAWN_BULLET, sender) + data_struct.pack(shot_seq, aim_angle)
-        super().__init__(data, data_struct, has_sender=True)
+        data = pack_header(self.TYPE, sender) + self.DATA_STRUCT.pack(shot_seq, aim_angle)
+        super().__init__(data, has_sender=True)
 
         self.shot_seq = shot_seq
         self.aim_angle = aim_angle  # radians, see PlayerData.aim_angle
@@ -382,18 +364,24 @@ class WorldStateMessage(Message):
     array (BULLET_STATE_STRUCT elements).
     """
 
+    TYPE = MessageType.WORLD_STATE
+    FROM_SERVER = True
+
     def __init__(self, tick, last_input_seq, players, props, bullets=()):
+        """`players`: (name, x, y, vx, vy, speed, move_x, move_y, morph_type, hp, aim_angle) tuples.
+        `props`: (entity_id, x, y, vx, vy) tuples.
+        `bullets`: (bullet_id, shooter index in `players`, shot_seq, x, y, vx, vy) tuples."""
         encoded_players = [
             (encode_player_name(name), *rest) for name, *rest in players
         ]
         data = (
-            pack_header(MessageType.WORLD_STATE)
+            pack_header(self.TYPE)
             + WORLD_STATE_PREFIX_STRUCT.pack(tick, last_input_seq)
             + pack_array(PLAYER_STATE_STRUCT, encoded_players)
             + pack_array(PROP_STATE_STRUCT, props)
             + pack_array(BULLET_STATE_STRUCT, bullets)
         )
-        super().__init__(data, None)
+        super().__init__(data)
         self.tick = tick
         self.last_input_seq = last_input_seq
         self.players = [
@@ -404,45 +392,55 @@ class WorldStateMessage(Message):
         self.bullets = [BulletState(*bullet) for bullet in bullets]
 
     @classmethod
-    def from_bytes(cls, data: bytes):
-        prefix_end = HEADER_STRUCT.size + WORLD_STATE_PREFIX_STRUCT.size
-        if len(data) < prefix_end:
-            raise ValueError("invalid world state message size")
-        tick, last_input_seq = WORLD_STATE_PREFIX_STRUCT.unpack_from(data, HEADER_STRUCT.size)
-        players, offset = unpack_array(PLAYER_STATE_STRUCT, data, prefix_end)
-        props, offset = unpack_array(PROP_STATE_STRUCT, data, offset)
-        bullets, end = unpack_array(BULLET_STATE_STRUCT, data, offset)
-        check_message_end(data, end)
+    def decode(cls, connection, sender):
+        tick, last_input_seq = cls.unpack(connection, WORLD_STATE_PREFIX_STRUCT)
+        players = cls.read_array(connection, PLAYER_STATE_STRUCT)
+        props = cls.read_array(connection, PROP_STATE_STRUCT)
+        bullets = cls.read_array(connection, BULLET_STATE_STRUCT)
         return cls(tick, last_input_seq, players, props, bullets)
 
 class TimerUpdateMessage(Message):
     """Message sent by the server with the phase of the game and the seconds left in it.
     It is sent when the phase changes and then once per second, so a lost message fixes itself."""
 
+    TYPE = MessageType.TIMER_UPDATE
+    DATA_STRUCT = Struct("<Bf")  # game phase, seconds left in it
+    FROM_SERVER = True
+
     def __init__(self, phase, seconds_left):
-        data_struct = DATA_STRUCTS[MessageType.TIMER_UPDATE]
-        data = pack_header(MessageType.TIMER_UPDATE) + data_struct.pack(phase, seconds_left)
-        super().__init__(data, data_struct)
+        data = pack_header(self.TYPE) + self.DATA_STRUCT.pack(phase, seconds_left)
+        super().__init__(data)
         self.phase = GamePhase(phase)
         self.seconds_left = seconds_left
 
 class RoundResultMessage(Message):
     """Message sent by the server with the role that won the round."""
 
+    TYPE = MessageType.ROUND_RESULT
+    DATA_STRUCT = Struct("<B")  # winning player role
+    FROM_SERVER = True
+
     def __init__(self, winning_role):
-        data_struct = DATA_STRUCTS[MessageType.ROUND_RESULT]
-        data = pack_header(MessageType.ROUND_RESULT) + data_struct.pack(winning_role)
-        super().__init__(data, data_struct)
+        data = pack_header(self.TYPE) + self.DATA_STRUCT.pack(winning_role)
+        super().__init__(data)
         self.winning_role = PlayerRole(winning_role)
 
 class HeartbeatMessage(Message):
-    """Message used to check that the other endpoint is still available."""
+    """Message used to check that the other endpoint is still available.
+
+    Sent in both directions: with the client header when a client sends it,
+    with the plain header when the server answers.
+    """
+
+    TYPE = MessageType.HEARTBEAT
+    DATA_STRUCT = Struct("<")
+    FROM_CLIENT = True
+    FROM_SERVER = True
 
     def __init__(self, sender=None):
         """`sender` is set when a client sends it, None when the server answers."""
-        data_struct = DATA_STRUCTS[MessageType.HEARTBEAT]
-        data = pack_header(MessageType.HEARTBEAT, sender)
-        super().__init__(data, data_struct, has_sender=sender is not None)
+        data = pack_header(self.TYPE, sender)
+        super().__init__(data, has_sender=sender is not None)
 
 
 class MapLoadMessage(Message):
@@ -452,6 +450,8 @@ class MapLoadMessage(Message):
     tile bytes, then the props array (PROP_DATA_STRUCT elements).
     """
 
+    TYPE = MessageType.MAP_LOAD
+    FROM_SERVER = True
     MAX_SIZE = 60000  # must fit in one UDP datagram
 
     def __init__(self, cols, rows, tiles: bytes, props, request_id=1):
@@ -472,14 +472,14 @@ class MapLoadMessage(Message):
                 encoded_props.append((x, y, int(type_id)))
 
         data = (
-            pack_header(MessageType.MAP_LOAD)
+            pack_header(self.TYPE)
             + MAP_LOAD_PREFIX_STRUCT.pack(request_id, cols, rows)
             + tiles
             + pack_array(PROP_DATA_STRUCT, encoded_props)
         )
         if len(data) > self.MAX_SIZE:
             raise ValueError("map too large for one datagram")
-        super().__init__(data, None)
+        super().__init__(data)
         self.request_id = request_id
         self.cols = cols
         self.rows = rows
@@ -487,38 +487,36 @@ class MapLoadMessage(Message):
         self.props = encoded_props
 
     @classmethod
-    def from_bytes(cls, data: bytes):
-        tiles_start = HEADER_STRUCT.size + MAP_LOAD_PREFIX_STRUCT.size
-        if len(data) < tiles_start:
-            raise ValueError("invalid map load message size")
-
-        request_id, cols, rows = MAP_LOAD_PREFIX_STRUCT.unpack_from(data, HEADER_STRUCT.size)
-        tiles_end = tiles_start + cols * rows
-        if len(data) < tiles_end:
-            raise ValueError("message too short for map tiles")
-
-        props, end = unpack_array(PROP_DATA_STRUCT, data, tiles_end)
-        check_message_end(data, end)
-        return cls(cols, rows, data[tiles_start:tiles_end], props, request_id)
+    def decode(cls, connection, sender):
+        request_id, cols, rows = cls.unpack(connection, MAP_LOAD_PREFIX_STRUCT)
+        tiles = cls.read(connection, cols * rows)
+        props = cls.read_array(connection, PROP_DATA_STRUCT)
+        return cls(cols, rows, tiles, props, request_id)
 
 
 class MapLoadResponse(Message):
     """Acknowledgement sent by a client after loading a map."""
 
+    TYPE = MessageType.MAP_LOAD_RESPONSE
+    DATA_STRUCT = Struct("<H")  # request id
+    FROM_CLIENT = True
+
     def __init__(self, request_id, sender):
         if not isinstance(request_id, int):
             raise TypeError("request_id must be int")
 
-        data_struct = DATA_STRUCTS[MessageType.MAP_LOAD_RESPONSE]
-        data = pack_header(MessageType.MAP_LOAD_RESPONSE, sender) + data_struct.pack(request_id)
-        super().__init__(data, data_struct, has_sender=True)
+        data = pack_header(self.TYPE, sender) + self.DATA_STRUCT.pack(request_id)
+        super().__init__(data, has_sender=True)
         self.request_id = request_id
 
 
 class LeaveGameMessage(Message):
     """Message sent by a client when leaving the game."""
 
+    TYPE = MessageType.LEAVE_GAME
+    DATA_STRUCT = Struct("<")
+    FROM_CLIENT = True
+
     def __init__(self, sender):
-        data_struct = DATA_STRUCTS[MessageType.LEAVE_GAME]
-        data = pack_header(MessageType.LEAVE_GAME, sender)
-        super().__init__(data, data_struct, has_sender=True)
+        data = pack_header(self.TYPE, sender)
+        super().__init__(data, has_sender=True)

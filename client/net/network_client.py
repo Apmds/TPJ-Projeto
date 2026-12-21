@@ -6,7 +6,18 @@ from typing import NamedTuple
 
 from common.config import DEFAULT_HOST, DEFAULT_PORT
 from common.net.protocol import Connection, Protocol
-from common.net.messages import Message, MessageType, RegisterResponseCode
+from common.net.messages import (
+    HeartbeatMessage,
+    LeaveGameMessage,
+    MapLoadResponse,
+    MessageType,
+    PlayerInputMessage,
+    ReadyStateMessage,
+    RegisterMessage,
+    RegisterResponse,
+    RegisterResponseCode,
+    SpawnBulletMessage,
+)
 from client.core.event_manager import Event, EventManager, EventType
 
 # Inputs kept for replay: 1 s at one input per frame. If the server falls further
@@ -47,7 +58,7 @@ class NetworkClient:
         self.connection.setblocking(False)
         print(f"Connecting to game server at {host}:{port}...")
         Protocol.send_message(
-            self.connection, Protocol.register(self.player_name)
+            self.connection, RegisterMessage(self.player_name)
         )
 
     def set_ready(self, ready: bool = True) -> None:
@@ -55,14 +66,14 @@ class NetworkClient:
             return
         if not isinstance(ready, bool):
             raise TypeError("ready must be bool")
-        Protocol.send_message(self.connection, Protocol.ready_state(ready, self.player_name))
+        Protocol.send_message(self.connection, ReadyStateMessage(ready, self.player_name))
         self.ready = ready
 
     def send_shot(self, shot_seq: int, aim_angle: float) -> None:
         """Ask the server to spawn a bullet for shot number `shot_seq`."""
         if self.connection is None:
             return
-        Protocol.send_message(self.connection, Protocol.spawn_bullet(shot_seq, aim_angle, self.player_name))
+        Protocol.send_message(self.connection, SpawnBulletMessage(shot_seq, aim_angle, self.player_name))
 
     def update(self, player=None) -> None:
         if self.connection is None:
@@ -70,7 +81,7 @@ class NetworkClient:
 
         now = time.monotonic()
         if now - self.last_heartbeat_sent >= self.heartbeat_interval:
-            Protocol.send_message(self.connection, Protocol.heartbeat(self.player_name))
+            Protocol.send_message(self.connection, HeartbeatMessage(self.player_name))
             self.last_heartbeat_sent = now
 
         if now - self.last_heartbeat_response >= self.heartbeat_timeout:
@@ -81,7 +92,7 @@ class NetworkClient:
             self.input_seq += 1
             Protocol.send_message(
                 self.connection,
-                Protocol.player_input(
+                PlayerInputMessage(
                     self.input_seq, data.move_x, data.move_y, data.morph_type, data.aim_angle,
                     self.player_name,
                 ),
@@ -124,7 +135,7 @@ class NetworkClient:
             elif message.message_type is MessageType.MAP_LOAD:
                 Protocol.send_message(
                     self.connection,
-                    Protocol.map_load_response(message.request_id, self.player_name),
+                    MapLoadResponse(message.request_id, self.player_name),
                 )
                 messages.append(message)
             else:
@@ -137,8 +148,8 @@ class NetworkClient:
                 Event(EventType.MESSAGE_RECEIVED, {"message": received_message})
             )
 
-    def _handle_register_response(self, message: Message) -> None:
-        _, response_code = message.data
+    def _handle_register_response(self, message: RegisterResponse) -> None:
+        response_code = message.response_code
         if response_code == RegisterResponseCode.OK:
             self.registered = True
             print("Registered with the game server.")
@@ -151,8 +162,8 @@ class NetworkClient:
         if self.connection is not None:
             try:
                 if self.registered:
-                    Protocol.send_message(self.connection, Protocol.ready_state(False, self.player_name))
-                Protocol.send_message(self.connection, Protocol.leave_game(self.player_name))
+                    Protocol.send_message(self.connection, ReadyStateMessage(False, self.player_name))
+                Protocol.send_message(self.connection, LeaveGameMessage(self.player_name))
             except OSError:
                 pass
         self.disconnect()

@@ -2,7 +2,15 @@ import logging
 
 from common.config import PREGAME_SECONDS, ROUND_SECONDS
 from common.util.fsm import State, Transition
-from common.net.messages import GamePhase, MessageType, PlayerRole, RegisterResponseCode
+from common.net.messages import (
+    GamePhase,
+    HeartbeatMessage,
+    MessageType,
+    PlayerRole,
+    RegisterResponse,
+    RegisterResponseCode,
+    RoundResultMessage,
+)
 from common.game.prop_types import PROP_TYPES, PropTypeId
 from common.net.protocol import Connection, Protocol
 
@@ -31,7 +39,7 @@ class ServerState(State):
         game = server.game
 
         if message.message_type is MessageType.HEARTBEAT:
-            Protocol.send_message(conn, Protocol.heartbeat())
+            Protocol.send_message(conn, HeartbeatMessage())
         elif message.message_type is MessageType.LEAVE_GAME:
             server.remove_connection(conn)
         elif message.message_type is MessageType.MAP_LOAD_RESPONSE:
@@ -85,7 +93,7 @@ class WaitingRoomState(ServerState):
                 game.add_player(conn, name)
                 response_code = RegisterResponseCode.OK
 
-            Protocol.send_message(conn, Protocol.register_response(0, response_code))
+            Protocol.send_message(conn, RegisterResponse(0, response_code))
             if response_code == RegisterResponseCode.OK:
                 game.send_player_list()
             return None
@@ -153,13 +161,13 @@ class GameplayState(ServerState):
             if player.role is PlayerRole.SEEKER
         )
         if not seekers_alive:
-            server.game.broadcast(Protocol.round_result(PlayerRole.HIDER))
+            server.game.broadcast(RoundResultMessage(PlayerRole.HIDER))
             server.event = "hiders_win"
         elif not hiders_alive:
-            server.game.broadcast(Protocol.round_result(PlayerRole.SEEKER))
+            server.game.broadcast(RoundResultMessage(PlayerRole.SEEKER))
             server.event = "seekers_win"
         elif server.game.timer_expired():
-            server.game.broadcast(Protocol.round_result(PlayerRole.HIDER))
+            server.game.broadcast(RoundResultMessage(PlayerRole.HIDER))
             server.event = "hiders_win"
 
     def exit(self, server):

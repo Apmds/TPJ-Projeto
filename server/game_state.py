@@ -13,7 +13,19 @@ from common.config import (
 )
 from common.net.protocol import Connection, Protocol
 from common.game.bullet_data import BulletData
-from common.net.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage, GamePhase
+from common.net.messages import (
+    NO_SHOOTER,
+    GamePhase,
+    MapLoadMessage,
+    Message,
+    PlayerInputMessage,
+    PlayerListUpdateMessage,
+    PlayerRole,
+    PlayerRoleAssignMessage,
+    SpawnBulletMessage,
+    TimerUpdateMessage,
+    WorldStateMessage,
+)
 from common.game.movement import apply_player_drive
 from common.physics.body import RigidBody
 from common.physics.collider import Layer
@@ -162,7 +174,7 @@ class GameState:
     def send_player_list(self) -> None:
         """Send the player names and ready statuses to all players."""
         player_list = [(player.name, player.ready) for player in self.players.values()]
-        self.broadcast(Protocol.player_list_update(player_list))
+        self.broadcast(PlayerListUpdateMessage(player_list))
 
     def queue_player_input(self, sender: Connection, message: PlayerInputMessage) -> None:
         """Keep a client's input until a tick uses it (see InputQueue)."""
@@ -316,7 +328,7 @@ class GameState:
         players, props, bullets = self.world_state_arrays()
         for conn, player in self.players.items():
             Protocol.send_message(
-                conn, Protocol.world_state(self.physics.tick, player.input_seq, players, props, bullets)
+                conn, WorldStateMessage(self.physics.tick, player.input_seq, players, props, bullets)
             )
 
     def assign_roles(self) -> None:
@@ -326,10 +338,10 @@ class GameState:
         for conn in conns:
             self.players[conn].role = PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER
         roles = [(self.players[conn].name, self.players[conn].role) for conn in conns]
-        self.broadcast(Protocol.player_role_assign(roles))
+        self.broadcast(PlayerRoleAssignMessage(roles))
 
     def send_map(self) -> None:
-        self.broadcast(Protocol.map_load(
+        self.broadcast(MapLoadMessage(
             self.map.cols, self.map.rows, self.map.to_bytes(), self.props, self.map_request_id
         ))
 
@@ -439,7 +451,7 @@ class GameState:
 
     def send_timer(self) -> None:
         self.resend_timer.start(TIMER_SEND_INTERVAL)
-        self.broadcast(Protocol.timer_update(self.phase, self.phase_timer.seconds_left))
+        self.broadcast(TimerUpdateMessage(self.phase, self.phase_timer.seconds_left))
 
     def update_timer(self) -> None:
         # send the time left once per second, a lost message is fixed by the next one
