@@ -4,11 +4,10 @@ from collections.abc import Callable
 from client.renderer.renderer import Renderer
 from client.core.resource_loader import ImageResource, ResourceLoader
 from client.ui.button import Button
+from client.config import BACKGROUND_PATH
 
 
 class Menu(ABC):
-    BACKGROUND_PATH = "background/bg.png"
-
     def __init__(
         self,
         change_menu: Callable[[Menu], None],
@@ -16,7 +15,7 @@ class Menu(ABC):
     ):
         self.renderer = Renderer.get_instance()
         self.background = ResourceLoader.get_instance().get(
-            self.BACKGROUND_PATH,
+            BACKGROUND_PATH,
             ImageResource,
         ).surface
         self.buttons: list[Button] = []

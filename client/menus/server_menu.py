@@ -50,7 +50,6 @@ class ServerMenu(Menu):
 
         self.buttons = [
             Button(
-                (0, 255, 0),
                 "Join",
                 Vec2(
                     (display_width - join_button_width) / 2,
@@ -60,7 +59,6 @@ class ServerMenu(Menu):
                 on_click=lambda _: self.join_server(),
             ),
             Button(
-                (0, 255, 0),
                 "Back",
                 Vec2(
                     (display_width - back_button_width) / 2,

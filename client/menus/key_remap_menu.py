@@ -50,7 +50,6 @@ class KeyRemapMenu(Menu):
         on_click: Callable[[Button], None],
     ) -> Button:
         return Button(
-            (0, 255, 0),
             text,
             Vec2(0, 0),
             Vec2(width, height),

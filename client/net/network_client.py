@@ -19,11 +19,7 @@ from common.net.messages import (
     SpawnBulletMessage,
 )
 from client.core.event_manager import Event, EventManager, EventType
-
-# Inputs kept for replay: 1 s at one input per frame. If the server falls further
-# behind, the oldest are dropped and can't be replayed (see acknowledge_inputs).
-MAX_PENDING_INPUTS = 60
-
+from client.config import MAX_PENDING_INPUTS
 
 class PendingInput(NamedTuple):
     """A player input the server hasn't acknowledged yet, kept to replay on top of the server's state."""

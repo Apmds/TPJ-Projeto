@@ -26,7 +26,6 @@ class MainMenu(Menu):
 
         self.buttons = [
             Button(
-                (0, 255, 0),
                 "Play",
                 Vec2(button_x, first_button_y),
                 Vec2(button_width, button_height),
@@ -35,7 +34,6 @@ class MainMenu(Menu):
                 ),
             ),
             Button(
-                (0, 255, 0),
                 "Options",
                 Vec2(button_x, first_button_y + button_height + button_spacing),
                 Vec2(button_width, button_height),
@@ -47,7 +45,6 @@ class MainMenu(Menu):
                 ),
             ),
             Button(
-                (0, 255, 0),
                 "Quit",
                 Vec2(button_x, first_button_y + 2 * (button_height + button_spacing)),
                 Vec2(button_width, button_height),

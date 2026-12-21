@@ -45,7 +45,6 @@ class WaitingMenu(Menu):
         back_button_height = 50
         self.buttons = [
             Button(
-                (0, 255, 0),
                 "Back",
                 Vec2(
                     (display_width - back_button_width) / 2,
@@ -55,7 +54,6 @@ class WaitingMenu(Menu):
                 on_click=lambda _: self.show_main_menu(),
             ),
             Button(
-                (0, 255, 0),
                 "Ready",
                 Vec2((display_width - 120) / 2, 240),
                 Vec2(120, 50),
