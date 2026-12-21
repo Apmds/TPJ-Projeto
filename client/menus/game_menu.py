@@ -1,21 +1,30 @@
 import math
+from collections.abc import Callable
 
-from client.event_manager import Event, EventManager, EventType
-from client.game_world import GameWorld
-from client.network_client import NetworkClient
-from client.player.controller import PlayerController
+from client.core.event_manager import Event, EventManager, EventType
+from client.menus.menu import Menu
+from client.world.game_world import GameWorld
+from client.net.network_client import NetworkClient
+from client.world.player.controller import PlayerController
 from client.renderer.renderer import Font, Renderer
 from client.renderer.nine_patch import NinePatch
-from .menu import Menu
 from client.ui.button import DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS, Button
 
-from common.messages import GamePhase
-from common.vector import Vec2
+from common.game.enums import GamePhase
+from common.util.vector import Vec2
 
 class GameMenu(Menu):
-    def __init__(self, player_name="Player", network=None, roles=None):
+    def __init__(
+        self,
+        player_name="Player",
+        network=None,
+        roles=None,
+        *,
+        change_menu: Callable[[Menu], None],
+        show_main_menu: Callable[[], None],
+    ):
         """`roles`: every player's PlayerRole by name, from the role assign message."""
-        super().__init__()
+        super().__init__(change_menu, show_main_menu)
         self.title_font = Font(size=30)
         self.hud_font = Font(size=34)
         self.panel = NinePatch(DEFAULT_BUTTON_IMAGE, DEFAULT_BUTTON_MARGINS)
@@ -37,18 +46,20 @@ class GameMenu(Menu):
                 "Back",
                 Vec2(20, 20),
                 Vec2(85, 45),
+                on_click=lambda _: self.show_main_menu(),
             )
         ]
 
     def draw(self):
-        self.renderer.draw_text(self.title_font, "This is the game", (1280/2, 720/2), (255, 0, 0), ui=True)
+        center_x = self.renderer.display.width / 2
+        center_y = self.renderer.display.height / 2
+        self.renderer.draw_text(self.title_font, "This is the game", (center_x, center_y), (255, 0, 0), ui=True)
 
-        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (1280/2 - 50, 100), (255, 255, 255), ui=True)
+        self.renderer.draw_text(self.title_font, f"Role: {self.role_name}", (center_x - 50, 100), (255, 255, 255), ui=True)
 
         self.world.draw(self.player_name.decode("utf-8"))
 
-        for button in self.buttons:
-            button.draw()
+        self.draw_buttons()
 
         top_row_y = self.buttons[0].center_y
         display_width = self.renderer.display.width
@@ -82,8 +93,7 @@ class GameMenu(Menu):
         )
 
     def update(self):
-        for button in self.buttons:
-            button.update()
+        self.update_buttons()
 
         for command in self.controller.update():
             command.execute(self.world, self.world.player)

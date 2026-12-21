@@ -5,30 +5,45 @@ from collections import deque
 from pathlib import Path
 from typing import NamedTuple
 
-from common.protocol import Connection, Protocol
-from common.bullet_data import BulletData
-from common.messages import NO_SHOOTER, Message, PlayerInputMessage, PlayerRole, SpawnBulletMessage, GamePhase
-from common.movement import BASE_SPEED, apply_player_drive
+from common.config import (
+    BASE_SPEED,
+    BULLET_DAMAGE,
+    MISS_PENALTY,
+    MUZZLE_DISTANCE,
+)
+from common.net.protocol import Connection, Protocol
+from common.game.bullet_data import BulletData
+from common.game.enums import GamePhase, PlayerRole
+from common.net.messages import (
+    NO_SHOOTER,
+    MapLoadMessage,
+    Message,
+    PlayerInputMessage,
+    PlayerListUpdateMessage,
+    PlayerRoleAssignMessage,
+    SpawnBulletMessage,
+    TimerUpdateMessage,
+    WorldStateMessage,
+)
+from common.game.movement import apply_player_drive
 from common.physics.body import RigidBody
 from common.physics.collider import Layer
 from common.physics.entities import make_bullet_body, make_player_body, make_prop_body, set_player_morph
 from common.physics.map_colliders import build_map_colliders
-from common.physics.materials import MUZZLE_DISTANCE, PLAYER_RADIUS
+from common.physics.materials import PLAYER_RADIUS
 from common.physics.world import PhysicsServer, PhysicsWorld
-from common.player_data import PlayerData
-from common.prop_data import PropData
-from common.prop_types import PROP_TYPES
-from common.rules import can_shoot, is_frozen
-from common.vector import Vec2
-from common.map_data import MapData
-from common.timer import Timer
+from common.game.player_data import PlayerData
+from common.game.prop_data import PropData
+from common.game.prop_types import PROP_TYPES
+from common.game.rules import can_shoot, is_frozen
+from common.util.vector import Vec2
+from common.map.map_data import MapData
+from common.util.timer import Timer
 
 MAP_PATH = Path(__file__).resolve().parent / "assets" / "map" / "map.png"
 PROP_GAP = 4          # free space kept between props, in game units
 PLACE_TRIES = 200     # attempts to find a free spot for each prop
 SPAWN_TRIES = 100     # attempts to find a free spot for each player
-BULLET_DAMAGE = 1     # hp a bullet takes from the player it hits
-MISS_PENALTY = 1      # hp the shooter loses when their bullet hits a wall or a prop
 TIMER_SEND_INTERVAL = 1.0   # seconds between timer messages to the clients
 # Inputs a client can have waiting. Clients send one per frame and the server uses
 # one per tick, so the queue stays short; past this the oldest are skipped, so a
@@ -158,7 +173,7 @@ class GameState:
     def send_player_list(self) -> None:
         """Send the player names and ready statuses to all players."""
         player_list = [(player.name, player.ready) for player in self.players.values()]
-        self.broadcast(Protocol.player_list_update(player_list))
+        self.broadcast(PlayerListUpdateMessage(player_list))
 
     def queue_player_input(self, sender: Connection, message: PlayerInputMessage) -> None:
         """Keep a client's input until a tick uses it (see InputQueue)."""
@@ -312,7 +327,7 @@ class GameState:
         players, props, bullets = self.world_state_arrays()
         for conn, player in self.players.items():
             Protocol.send_message(
-                conn, Protocol.world_state(self.physics.tick, player.input_seq, players, props, bullets)
+                conn, WorldStateMessage(self.physics.tick, player.input_seq, players, props, bullets)
             )
 
     def assign_roles(self) -> None:
@@ -322,10 +337,10 @@ class GameState:
         for conn in conns:
             self.players[conn].role = PlayerRole.SEEKER if conn is seeker else PlayerRole.HIDER
         roles = [(self.players[conn].name, self.players[conn].role) for conn in conns]
-        self.broadcast(Protocol.player_role_assign(roles))
+        self.broadcast(PlayerRoleAssignMessage(roles))
 
     def send_map(self) -> None:
-        self.broadcast(Protocol.map_load(
+        self.broadcast(MapLoadMessage(
             self.map.cols, self.map.rows, self.map.to_bytes(), self.props, self.map_request_id
         ))
 
@@ -435,7 +450,7 @@ class GameState:
 
     def send_timer(self) -> None:
         self.resend_timer.start(TIMER_SEND_INTERVAL)
-        self.broadcast(Protocol.timer_update(self.phase, self.phase_timer.seconds_left))
+        self.broadcast(TimerUpdateMessage(self.phase, self.phase_timer.seconds_left))
 
     def update_timer(self) -> None:
         # send the time left once per second, a lost message is fixed by the next one

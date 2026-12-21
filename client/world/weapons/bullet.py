@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from client.renderer.renderer import Renderer
 from common.physics import materials
-from common.bullet_data import BulletData
+from common.game.bullet_data import BulletData
 from common.physics.body import RigidBody
 from common.physics.entities import make_bullet_body
-from common.vector import Vec2
-from client.player.player import Player
+from common.util.vector import Vec2
+from client.world.player.player import Player
 
 BULLET_COLOR = (255, 230, 120)
 

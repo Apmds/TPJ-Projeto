@@ -2,30 +2,31 @@ import math
 from collections.abc import Callable
 from random import randint
 
-from common.bullet_data import BulletData
-from common.messages import BulletState, GamePhase, Message, MessageType, PlayerRole, PlayerState, PropState
-from common.rules import is_frozen
-from common.prop_data import PropData
-from common.vector import Vec2
-from client.camera import Camera
-from client.debug_overlay import DebugOverlay
+from common.game.bullet_data import BulletData
+from common.game.enums import GamePhase, PlayerRole
+from common.net.messages import BulletState, Message, MessageType, PlayerState, PropState
+from common.game.rules import is_frozen
+from common.game.prop_data import PropData
+from common.util.vector import Vec2
+from client.renderer.camera import Camera
+from client.ui.debug_overlay import DebugOverlay
 from client.renderer.renderer import Renderer
-from client.event_manager import Event, EventManager, EventType
-from client.player.player import Player
-from client.props.prop import Prop
-from client.props.prop_manager import PropManager
-from client.weapons.bullet import Bullet
-from client.weapons.gun import Gun
-from client.game_map import GameMap
-from common.map_data import MapData
-from common.movement import apply_player_drive
+from client.core.event_manager import Event, EventManager, EventType
+from client.world.player.player import Player
+from client.world.props.prop import Prop
+from client.world.props.prop_manager import PropManager
+from client.world.weapons.bullet import Bullet
+from client.world.weapons.gun import Gun
+from client.world.game_map import GameMap
+from common.map.map_data import MapData
+from common.game.movement import apply_player_drive
 from common.physics.body import BodyKind, RigidBody
 from common.physics.collider import Layer
 from common.physics.entities import make_player_body, make_prop_body, set_player_morph
 from common.physics.map_colliders import build_map_colliders
 from common.physics.shapes import Circle
 from common.physics.world import PhysicsServer, PhysicsWorld
-from common.timer import Timer
+from common.util.timer import Timer
 
 
 # Debug overlay: collider outline colors per layer, and how far (in seconds of
@@ -77,7 +78,7 @@ class GameWorld:
         self.bullets: dict[int, Bullet] = {}
         # Our own shots not seen in a world state yet, by shot number.
         self.predicted_bullets: dict[int, Bullet] = {}
-        self.prop_manager = PropManager(interaction_range=70)
+        self.prop_manager = PropManager()
         self.event_manager = EventManager.get_instance()
         self.event_manager.register_handler(EventType.MESSAGE_RECEIVED, self.handle_message_event)
         self.event_manager.register_handler(EventType.GUN_SHOT, self.handle_gun_shot)

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import pygame
-from common.rect import Rect, RectLike
-from common.vector import Vec2
+from common.util.rect import Rect, RectLike
+from common.util.vector import Vec2
 from pygame.typing import Point
 
-from client.camera import Camera
+from client.renderer.camera import Camera
 from client.renderer.constants import Color, Surface
-from client.resource_loader import FontResource, ResourceLoader
+from client.core.resource_loader import FontResource, ResourceLoader
 
 
 class Display:

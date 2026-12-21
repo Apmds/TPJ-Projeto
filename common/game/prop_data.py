@@ -1,4 +1,4 @@
-from common.prop_types import PropType, PropTypeId, get_prop_type
+from common.game.prop_types import PropType, PropTypeId, get_prop_type
 
 
 class PropData:

@@ -9,8 +9,8 @@ from common.physics import materials
 from common.physics.body import BodyKind, RigidBody
 from common.physics.collider import Collider, Layer
 from common.physics.shapes import Box, Circle
-from common.prop_types import PropTypeId, get_prop_type
-from common.vector import Vec2
+from common.game.prop_types import PropTypeId, get_prop_type
+from common.util.vector import Vec2
 
 # Players and props collide with the map and with each other, and can be hit by bullets.
 ENTITY_MASK = Layer.MAP | Layer.PLAYER | Layer.PROP | Layer.BULLET

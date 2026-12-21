@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from common.physics.body import RigidBody
 from common.physics.shapes import Box, Circle
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 Hit = tuple[Vec2, float]
 

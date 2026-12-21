@@ -3,11 +3,12 @@ import selectors
 import logging
 import time
 
+from common.config import DEFAULT_PORT, SERVER_BIND_HOST
 from server_states import SERVER_STATES, SERVER_TRANSITIONS
 from game_state import GameState
-from common.fsm import FSM
+from common.util.fsm import FSM
 from common.physics.materials import PHYSICS_RATE
-from common.protocol import Connection, Protocol
+from common.net.protocol import Connection, Protocol
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -19,8 +20,8 @@ logging.basicConfig(
 
 class Server:
     def __init__(self):
-        self.host = ''
-        self.port = 50007
+        self.host = SERVER_BIND_HOST
+        self.port = DEFAULT_PORT
 
         self.selector = selectors.DefaultSelector()
         self.connections: dict[tuple[str, int], Connection] = {}

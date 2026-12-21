@@ -20,7 +20,6 @@ class EventType:
     JOYHATMOTION = pygame.JOYHATMOTION
     JOYDEVICEADDED = pygame.JOYDEVICEADDED
     JOYDEVICEREMOVED = pygame.JOYDEVICEREMOVED
-    BUTTON_CLICK = pygame.event.custom_type()
     TEXTBOX_SUBMIT = pygame.event.custom_type()
     MESSAGE_RECEIVED = pygame.event.custom_type()
     CONNECTION_FAILED = pygame.event.custom_type()

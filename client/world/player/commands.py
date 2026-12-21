@@ -2,11 +2,11 @@ import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from common.rules import can_shoot, is_frozen
-from common.vector import Vec2
+from common.game.rules import can_shoot, is_frozen
+from common.util.vector import Vec2
 
-from client.game_world import GameWorld
-from client.player.player import Player
+from client.world.game_world import GameWorld
+from client.world.player.player import Player
 
 
 class Command(ABC):

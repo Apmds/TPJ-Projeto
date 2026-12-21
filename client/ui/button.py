@@ -1,15 +1,16 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar
 
 from client.input.input_handler import InputHandler
-from client.event_manager import Event, EventManager, EventMouse, EventType
+from client.core.event_manager import EventMouse
 from client.renderer.nine_patch import NinePatch
 from client.renderer.constants import Color
 from client.renderer.renderer import Font, Renderer
-from common.fsm import FSM, State, Transition
-from common.vector import Vec2
+from common.util.fsm import FSM, State, Transition
+from common.util.vector import Vec2
 
 DEFAULT_BUTTON_IMAGE = "buttons/button.png"
 DEFAULT_BUTTON_MARGINS = (12, 12, 12, 15)
@@ -91,16 +92,17 @@ class Button:
         size: Vec2,
         font_size: int = 34,
         style: ButtonStyle= ButtonStyle.default(),
+        on_click: Callable[[Button], None] | None = None,
     ):
         self.text = text
         self.color = Renderer.make_color(color)
         self._position = (int(position.x), int(position.y))
         self._size = (int(size.x), int(size.y))
+        self.on_click = on_click
 
         self.font = Font(size=font_size)
         self.renderer = Renderer.get_instance()
         self.input = InputHandler.get_instance()
-        self.event_manager = EventManager.get_instance()
         self.style = style
 
         # FSM setup
@@ -108,7 +110,7 @@ class Button:
         self.hover_state = HoverState()
         self.held_down_state = HeldDownState()
 
-        states = [self.normal_state, self.hover_state, self.held_down_state, State("End")]
+        states = [self.normal_state, self.hover_state, self.held_down_state]
         transitions = {
             "mouse_enter": Transition(self.normal_state, self.hover_state),
             "mouse_down_enter": Transition(self.normal_state, self.held_down_state),
@@ -188,6 +190,7 @@ class Button:
         is_pressed = self.input.is_mouse_button_pressed(EventMouse.LEFT)
 
         event = None
+        clicked = False
 
         if is_pressed:
             if not self._was_pressed and is_hover:
@@ -208,7 +211,7 @@ class Button:
         else:
             if self.fsm.current == self.held_down_state:
                 if self._pressed_inside and is_hover:
-                    self.event_manager.post(Event(EventType.BUTTON_CLICK, {"button": self}))
+                    clicked = True
                 self._pressed_inside = False
                 event = "mouse_up"
             elif self.fsm.current == self.hover_state:
@@ -220,3 +223,5 @@ class Button:
 
         self.fsm.update(event, self)
         self._was_pressed = is_pressed
+        if clicked and self.on_click is not None:
+            self.on_click(self)

@@ -6,7 +6,7 @@ from enum import Enum, auto
 
 import pygame
 
-from client.event_manager import Event, EventKeys, EventManager, EventType
+from client.core.event_manager import Event, EventKeys, EventManager, EventType
 from client.input.actions import ALWAYS_ACTIVE, InputAction
 from client.input.bindings import (
     InputBinding,

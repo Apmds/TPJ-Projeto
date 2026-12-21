@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from client.input.actions import InputAction
 from client.input.bindings import (InputBinding, JoyAxisBinding, JoyButtonBinding)
 from client.input.input_handler import InputHandler
@@ -5,14 +7,18 @@ from client.input.input_settings import save_input_map
 from client.menus.menu import Menu
 from client.renderer.renderer import Font
 from client.ui.button import Button
-from common.vector import Vec2
+from common.util.vector import Vec2
 
 
 class KeyRemapMenu(Menu):
-    def __init__(self, input_handler: InputHandler):
-        super().__init__()
-        self.input_handler = input_handler
-        self.input_map = input_handler.input_map
+    def __init__(
+        self,
+        change_menu: Callable[[Menu], None],
+        show_main_menu: Callable[[], None],
+    ):
+        super().__init__(change_menu, show_main_menu)
+        self.input_handler = InputHandler.get_instance()
+        self.input_map = self.input_handler.input_map
         self.title_font = Font(size=52)
         self.label_font = Font(size=27)
         self.hint_font = Font(size=20)
@@ -22,17 +28,34 @@ class KeyRemapMenu(Menu):
         self.binding_buttons: dict[Button, tuple[InputAction, InputBinding]] = {}
         self.rows: list[tuple[InputAction, list[Button]]] = []
 
-        self.back_button = self.button("Back", 170, 52)
-        self.reset_button = self.button("Reset all defaults", 220, 52)
+        self.back_button = self.button(
+            "Back",
+            170,
+            52,
+            lambda _: self.show_main_menu(),
+        )
+        self.reset_button = self.button(
+            "Reset all defaults",
+            220,
+            52,
+            self.reset_defaults,
+        )
         self.build_rows()
 
-    def button(self, text: str, width: int, height: int) -> Button:
+    def button(
+        self,
+        text: str,
+        width: int,
+        height: int,
+        on_click: Callable[[Button], None],
+    ) -> Button:
         return Button(
             (0, 255, 0),
             text,
             Vec2(0, 0),
             Vec2(width, height),
             font_size=26,
+            on_click=on_click,
         )
 
     def build_rows(self) -> None:
@@ -58,7 +81,12 @@ class KeyRemapMenu(Menu):
 
             buttons = []
             for binding in bindings:
-                button = self.button(binding.label(), 190, 40)
+                button = self.button(
+                    binding.label(),
+                    190,
+                    40,
+                    self.handle_binding_click,
+                )
                 buttons.append(button)
                 self.binding_buttons[button] = (action, binding)
             self.rows.append((action, buttons))
@@ -94,7 +122,7 @@ class KeyRemapMenu(Menu):
         self.back_button.position = Vec2(center_x - 205, bottom_y)
         self.reset_button.position = Vec2(center_x + 25, bottom_y)
 
-    def handle_button_click(self, button: Button) -> bool:
+    def handle_binding_click(self, button: Button) -> None:
         binding_info = self.binding_buttons.get(button)
         if binding_info is not None:
             action, old_binding = binding_info
@@ -116,18 +144,14 @@ class KeyRemapMenu(Menu):
                 self.build_rows()
 
             self.input_handler.listen_for_binding(rebind)
-            return True
 
-        if button is self.reset_button:
-            self.input_handler.cancel_listening()
-            self.listening_button = None
-            self.status = ""
-            self.input_map.reset_defaults()
-            save_input_map(self.input_map)
-            self.build_rows()
-            return True
-
-        return False
+    def reset_defaults(self, _button: Button) -> None:
+        self.input_handler.cancel_listening()
+        self.listening_button = None
+        self.status = ""
+        self.input_map.reset_defaults()
+        save_input_map(self.input_map)
+        self.build_rows()
 
     def draw(self):
         self.draw_background()
@@ -186,13 +210,11 @@ class KeyRemapMenu(Menu):
                 ui=True,
             )
 
-        for button in self.buttons:
-            button.draw()
+        self.draw_buttons()
 
     def update(self):
         self.layout_buttons()
-        for button in self.buttons:
-            button.update()
+        self.update_buttons()
 
     def close(self):
         self.input_handler.cancel_listening()
