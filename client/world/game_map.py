@@ -81,11 +81,7 @@ BLOB_CELLS = {
 class GameMap:
     """The map drawn once into a single image with autotiled grass edges."""
 
-<<<<<<< HEAD
-    def __init__(self, map_data, tileset=TILESET):
-=======
     def __init__(self, map_data, tileset=TILESET_PATH):
->>>>>>> aac1c07 (separate some constants)
         self.renderer = Renderer.get_instance()
         self.data = map_data
         self.cols, self.rows = map_data.cols, map_data.rows
